@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: riscv64imac-unknown-none-elf, wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build the kernel
+        run: scripts/build-kernel.sh
+
+      - name: Check Rust
+        run: |
+          cargo fmt --all --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
+      - name: Build WebAssembly
+        working-directory: web
+        run: npm ci && npm run wasm
+
+      - name: Check the web
+        working-directory: web
+        run: |
+          npm run lint
+          npm run typecheck
+          npm test
+
+      # Solo Chromium y sin dependencias del sistema extra: el ejecutor de Ubuntu ya las trae.
+      - name: UI tests
+        working-directory: web
+        run: |
+          npx playwright install chromium --only-shell
+          npm run e2e
