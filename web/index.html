@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <meta
+      name="description"
+      content="Un ordenador escrito desde cero que se enciende en el navegador y deja ver qué hace por dentro."
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Vitrine, un ordenador desde cero</title>
+    <script>
+      // El tema se fija antes de pintar; misma clave que en src/preferences.ts.
+      try {
+        const theme = localStorage.getItem('vitrine.theme');
+        if (theme === 'light' || theme === 'dark') {
+          document.documentElement.dataset.theme = theme;
+        }
+      } catch (error) {
+        console.warn('vitrine: no se puede leer el tema guardado', error);
+      }
+    </script>
+  </head>
+  <body data-power="never">
+    <header class="bar">
+      <span class="brand">Vitrine</span>
+      <nav class="bar-end">
+        <a class="link" href="https://github.com/juanmmm21/vitrine">GitHub ↗</a>
+        <button type="button" class="quiet" id="language" data-t-label="language">EN</button>
+        <button type="button" class="quiet" id="theme" data-t-label="theme">
+          <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+            <circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.5" />
+            <path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor" />
+          </svg>
+        </button>
+      </nav>
+    </header>
+
+    <main>
+      <section class="intro">
+        <h1>
+          <span data-t="headline">Un ordenador desde cero,</span>
+          <span class="serif" data-t="headlineEnd">con las tripas a la vista.</span>
+        </h1>
+        <p class="lead" data-t="lead">
+          Una máquina RISC-V y su sistema operativo, escritos desde la primera línea. Se enciende
+          aquí, en tu navegador, y mientras corre puedes ver qué hace por dentro, pararla y volver
+          atrás.
+        </p>
+      </section>
+
+      <div class="power">
+        <button type="button" class="btn" id="power" data-t="powerOn">Encender</button>
+        <p class="label" id="power-note" role="status"></p>
+      </div>
+
+      <div class="bench">
+        <section class="panel terminal" aria-labelledby="terminal-title">
+          <div class="panel-head">
+            <h2 class="label" id="terminal-title" data-t="terminal">Terminal</h2>
+          </div>
+          <div class="screen" id="screen">
+            <pre><span id="screen-above"></span><span id="screen-before"></span><span id="screen-cursor" class="cursor"> </span><span id="screen-after"></span></pre>
+            <textarea
+              id="keyboard"
+              data-t-label="terminalInput"
+              autocapitalize="off"
+              autocomplete="off"
+              autocorrect="off"
+              spellcheck="false"
+              rows="1"
+            ></textarea>
+          </div>
+          <p class="hint" id="hint" role="status" data-t="pausedHint" hidden></p>
+          <div class="try">
+            <span class="label" data-t="try">Prueba</span>
+            <button type="button" class="chip" data-type="ls">ls</button>
+            <button type="button" class="chip" data-type="ps">ps</button>
+            <button type="button" class="chip" data-type="primes 2000000 &">primes &amp;</button>
+            <button type="button" class="chip" data-type="count">count</button>
+            <button type="button" class="chip" data-type="crash">crash</button>
+            <button type="button" class="chip" data-type="^C">Ctrl+C</button>
+          </div>
+        </section>
+
+        <section class="panel processor" aria-labelledby="processor-title">
+          <div class="panel-head">
+            <h2 class="label" id="processor-title" data-t="processes">Procesador</h2>
+            <p class="note" data-t="processesNote">Quién lo tiene en los últimos 300 ms</p>
+          </div>
+          <div class="processes" id="processes"></div>
+        </section>
+
+        <section class="panel memory" aria-labelledby="memory-title">
+          <div class="panel-head">
+            <h2 class="label" id="memory-title" data-t="memory">Memoria</h2>
+            <p class="note" id="memory-total"></p>
+          </div>
+          <div class="memory-body">
+            <div class="frames" id="frames" aria-hidden="true"></div>
+            <div>
+              <ul class="regions" id="regions"></ul>
+              <ul class="legend">
+                <li>
+                  <i data-use="kernel" data-owner="none"></i
+                  ><span data-t="kernelLabel">núcleo</span>
+                </li>
+                <li>
+                  <i data-use="data" data-owner="other"></i
+                  ><span data-t="others">otros programas</span>
+                </li>
+                <li><i data-use="free" data-owner="none"></i><span data-t="free">libre</span></li>
+              </ul>
+            </div>
+          </div>
+          <p class="note" id="frame-detail"></p>
+        </section>
+
+        <section class="panel system-calls" aria-labelledby="calls-title">
+          <div class="panel-head">
+            <h2 class="label" id="calls-title" data-t="calls">Llamadas al sistema</h2>
+            <p class="note" data-t="callsNote">Lo que los programas le piden al núcleo</p>
+          </div>
+          <ol class="calls" id="calls" tabindex="0" aria-labelledby="calls-title"></ol>
+        </section>
+      </div>
+
+      <section class="transport" data-t-label="controls" aria-label="Controles de tiempo">
+        <button type="button" class="btn small" id="pause">Pausa</button>
+        <div class="steps">
+          <button
+            type="button"
+            class="quiet"
+            data-command="previous-event"
+            data-t-label="previousEvent"
+          >
+            ⇤
+          </button>
+          <button type="button" class="quiet" data-command="step-back" data-t-label="stepBack">
+            ←
+          </button>
+          <button type="button" class="quiet" data-command="step" data-t-label="step">→</button>
+          <button type="button" class="quiet" data-command="next-event" data-t-label="nextEvent">
+            ⇥
+          </button>
+        </div>
+        <input type="range" id="moment" min="0" max="1" step="1" value="0" data-t-label="time" />
+        <p class="now"><span id="clock"></span><span id="mode"></span></p>
+        <fieldset class="speed">
+          <legend class="label" data-t="speed">Velocidad</legend>
+          <label><input type="radio" name="speed" value="1" checked /><span>1×</span></label>
+          <label><input type="radio" name="speed" value="0.1" /><span>1/10</span></label>
+          <label><input type="radio" name="speed" value="0.01" /><span>1/100</span></label>
+        </fieldset>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
