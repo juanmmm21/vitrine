@@ -15,6 +15,12 @@ async function run(page: Page, command: string): Promise<void> {
   await page.keyboard.press('Enter');
 }
 
+/** La pausa la confirma el worker: hasta entonces, lo que se lee es de un momento anterior. */
+async function pause(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Pausa' }).click();
+  await expect(page.locator('#pause')).toHaveAttribute('data-paused', 'true');
+}
+
 const rows = (page: Page) => page.locator('.process');
 
 test('turns on, answers and turns off', async ({ page }) => {
@@ -56,7 +62,7 @@ test('goes back in time and forward again', async ({ page }) => {
   await powerOn(page);
   await run(page, 'ls');
   await expect(page.locator('#screen')).toContainText('welcome.txt');
-  await page.getByRole('button', { name: 'Pausa' }).click();
+  await pause(page);
   const slider = page.getByRole('slider', { name: 'Momento' });
   const now = Number(await slider.inputValue());
   await page.getByRole('button', { name: 'Una instrucción atrás' }).click();
@@ -75,7 +81,7 @@ test('goes back in time and forward again', async ({ page }) => {
 
 test('typing while paused says why nothing happens', async ({ page }) => {
   await powerOn(page);
-  await page.getByRole('button', { name: 'Pausa' }).click();
+  await pause(page);
   await page.locator('#screen').click();
   await page.keyboard.type('ls');
   await expect(page.locator('#hint')).toBeVisible();
@@ -118,7 +124,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
     await page.getByRole('button', { name: 'Encender' }).click();
     await page.getByRole('button', { name: 'crash' }).click();
     await expect(page.locator('.call[data-kind="fault"]')).toBeVisible();
-    await page.getByRole('button', { name: 'Pausa' }).click();
+    await pause(page);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   });
 }
