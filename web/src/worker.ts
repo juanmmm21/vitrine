@@ -1,0 +1,180 @@
+// La máquina corre aquí, lejos de la página: aunque vaya a tope, la página no se congela.
+
+import { TICKS_PER_MILLISECOND, type Command, type Report } from './protocol';
+import type { MemoryView, View } from './protocol';
+import init, { Computer } from './wasm/vitrine_wasm';
+
+/** Trabajo seguido antes de atender mensajes. */
+const SLICE_MS = 12;
+/** Pasos entre miradas al reloj. */
+const CHUNK_STEPS = 100_000;
+const VIEW_INTERVAL_MS = 50;
+const MEMORY_INTERVAL_MS = 150;
+/** Con la pestaña dormida no se intenta recuperar todo el tiempo perdido. */
+const MAX_LAG_MS = 100;
+
+const scope = self as unknown as DedicatedWorkerGlobalScope;
+
+let computer: Computer | undefined;
+let paused = false;
+let speed = 1;
+let last = 0;
+/** Tiempo de la máquina que falta por dar. */
+let owed = 0;
+let printed = 0;
+let restart = true;
+let lastView = 0;
+let lastMemory = 0;
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+function send(report: Report): void {
+  scope.postMessage(report);
+}
+
+function fail(error: unknown): void {
+  computer = undefined;
+  clearTimeout(timer);
+  send({ type: 'error', message: error instanceof Error ? error.message : String(error) });
+}
+
+async function powerOn(): Promise<void> {
+  const [response] = await Promise.all([
+    fetch(new URL(`${import.meta.env.BASE_URL}kernel.elf`, scope.location.origin)),
+    init(),
+  ]);
+  if (!response.ok) {
+    throw new Error(`kernel.elf: ${String(response.status)}`);
+  }
+  const kernel = new Uint8Array(await response.arrayBuffer());
+  computer?.free();
+  computer = new Computer(kernel);
+  paused = false;
+  owed = 0;
+  printed = 0;
+  restart = true;
+  last = performance.now();
+  tick();
+}
+
+function report(machine: Computer, everything: boolean): void {
+  const now = performance.now();
+  if (!everything && now - lastView < VIEW_INTERVAL_MS) {
+    return;
+  }
+  lastView = now;
+  const view = machine.view() as View;
+  if (view.printed < printed) {
+    printed = 0;
+    restart = true;
+  }
+  const message: Report = {
+    type: 'state',
+    view,
+    paused,
+    output: machine.printed(printed),
+    restart,
+  };
+  if (everything || now - lastMemory >= MEMORY_INTERVAL_MS) {
+    lastMemory = now;
+    message.memory = machine.memory() as MemoryView;
+  }
+  printed = view.printed;
+  restart = false;
+  send(message);
+}
+
+function tick(): void {
+  clearTimeout(timer);
+  if (computer === undefined || paused) {
+    return;
+  }
+  try {
+    const start = performance.now();
+    owed += Math.min(start - last, MAX_LAG_MS) * TICKS_PER_MILLISECOND * speed;
+    last = start;
+    const ticks = Math.floor(owed);
+    const goal = computer.time() + ticks;
+    let behind = ticks > 0;
+    while (behind && performance.now() - start < SLICE_MS) {
+      behind = computer.advance(goal - computer.time(), CHUNK_STEPS);
+    }
+    // Si no da tiempo, la máquina va más despacio que el reloj: no se acumula deuda.
+    owed -= ticks;
+    const on = computer.isOn();
+    report(computer, !on);
+    if (on) {
+      timer = setTimeout(tick, behind ? 0 : 8);
+    }
+  } catch (error) {
+    fail(error);
+  }
+}
+
+function pauseAnd(action: (machine: Computer) => void): void {
+  if (computer === undefined) {
+    return;
+  }
+  paused = true;
+  clearTimeout(timer);
+  action(computer);
+  report(computer, true);
+}
+
+function handle(command: Command): void {
+  switch (command.type) {
+    case 'power-on':
+      powerOn().catch(fail);
+      break;
+    case 'keys':
+      if (!paused) {
+        computer?.typeIn(command.bytes);
+        tick();
+      }
+      break;
+    case 'pause':
+      pauseAnd(() => undefined);
+      break;
+    case 'resume':
+      paused = false;
+      last = performance.now();
+      tick();
+      break;
+    case 'step':
+      pauseAnd((machine) => {
+        machine.step();
+      });
+      break;
+    case 'step-back':
+      pauseAnd((machine) => {
+        machine.goTo(Math.max(0, (machine.view() as View).step - 1));
+      });
+      break;
+    case 'next-event':
+      pauseAnd((machine) => {
+        machine.nextEvent();
+      });
+      break;
+    case 'previous-event':
+      pauseAnd((machine) => {
+        machine.previousEvent();
+      });
+      break;
+    case 'go-to':
+      pauseAnd((machine) => {
+        machine.goTo(command.step);
+      });
+      break;
+    case 'speed':
+      speed = command.factor;
+      owed = 0;
+      break;
+  }
+}
+
+scope.addEventListener('message', (event: MessageEvent<Command>) => {
+  try {
+    handle(event.data);
+  } catch (error) {
+    fail(error);
+  }
+});
