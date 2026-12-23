@@ -1,0 +1,25 @@
+[package]
+name = "vitrine-wasm"
+description = "The Vitrine computer, with its insides in view, for the browser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# El núcleo que se enciende sale del mismo commit que este crate: ver scripts/build-kernel.sh.
+abi = { git = "https://github.com/juanmmm21/rv64-kernel" }
+rv64-core = { git = "https://github.com/juanmmm21/rv64-machine" }
+serde = { version = "1", features = ["derive"] }
+serde-wasm-bindgen = "0.6"
+thiserror = "2"
+wasm-bindgen = "0.2"
+
+[lints]
+workspace = true

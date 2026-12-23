@@ -1,0 +1,26 @@
+[workspace]
+resolver = "3"
+members = ["crates/vitrine-wasm"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/juanmmm21/vitrine"
+authors = ["juanmmm21"]
+rust-version = "1.91"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+
+[profile.release]
+lto = true
+codegen-units = 1
+
+# Las pruebas encienden la máquina entera: sin optimizar se eternizan.
+[profile.dev.package.rv64-core]
+opt-level = 3

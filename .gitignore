@@ -31,3 +31,11 @@ coverage/
 AGENTS.md
 CLAUDE.md
 START_HERE.md
+
+# Compilación de Rust y lo que se genera para la web
+/target/
+/web/src/wasm/
+/web/public/kernel.elf
+/web/dist-site/
+/web/test-results/
+/web/playwright-report/
