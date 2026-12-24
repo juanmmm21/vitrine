@@ -227,6 +227,14 @@ test('two windows talk to each other over the network', async ({ page }) => {
 
 const current = (page: Page) => page.locator('#code [aria-current="step"]');
 
+/** Entera dentro de su lista, con un píxel de margen por el redondeo. */
+const isLineSeen = (page: Page) =>
+  current(page).evaluate((line) => {
+    const box = line.parentElement?.getBoundingClientRect();
+    const own = line.getBoundingClientRect();
+    return box !== undefined && own.top >= box.top - 1 && own.bottom <= box.bottom + 1;
+  });
+
 test('a C program is compiled and followed line by line', async ({ page }) => {
   await powerOn(page);
   await run(page, 'cc hello.c');
@@ -266,14 +274,19 @@ test('the code follows the line that is running', async ({ page }) => {
   await expect(current(page)).toContainText('usleep');
   await expect(current(page)).toBeInViewport();
   // Está al final del fichero: la lista ha tenido que moverse.
-  const isSeen = await current(page).evaluate((line) => {
-    const box = line.parentElement?.getBoundingClientRect();
-    const own = line.getBoundingClientRect();
-    return box !== undefined && own.top >= box.top && own.bottom <= box.bottom;
-  });
-  expect(isSeen).toBe(true);
+  await expect.poll(() => isLineSeen(page)).toBe(true);
   await page.keyboard.press('Control+c');
   await expect(rows(page)).toHaveCount(1);
+});
+
+test('the line stays in view when its panel shrinks', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1300 });
+  await powerOn(page);
+  await page.getByRole('button', { name: 'life.c' }).click();
+  await expect(current(page)).toContainText('usleep');
+  await page.getByRole('button', { name: 'Pausa' }).click();
+  await page.setViewportSize({ width: 1440, height: 760 });
+  await expect.poll(() => isLineSeen(page)).toBe(true);
 });
 
 test('a mistake in C is pointed at', async ({ page }) => {

@@ -12,7 +12,14 @@ export class Code {
   constructor(
     private readonly note: HTMLElement,
     private readonly list: HTMLElement,
-  ) {}
+  ) {
+    // La memoria de al lado crece cuando llega un programa, y le quita sitio.
+    new ResizeObserver(() => {
+      if (this.current !== undefined) {
+        this.follow(this.current);
+      }
+    }).observe(list);
+  }
 
   show(code: CodeView, texts: Texts): void {
     const { line, isOver } = code;
