@@ -5,8 +5,10 @@ mod calls;
 mod computer;
 mod disk;
 mod memory;
+mod network;
 mod watch;
 
+use js_sys::Uint8Array;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
@@ -14,6 +16,7 @@ pub use calls::{Call, CallKind};
 pub use computer::{Computer, ComputerError, Pace, Power, View};
 pub use disk::{BlockKind, BlockView, DiskView, FileView, Touch};
 pub use memory::{Frame, FrameUse, MemoryView, Region};
+pub use network::{Connection, NetworkView, Packet, PacketKind};
 pub use watch::{ProcessView, Turn};
 
 #[wasm_bindgen(js_name = Computer)]
@@ -21,10 +24,11 @@ pub struct JsComputer(Computer);
 
 #[wasm_bindgen(js_class = Computer)]
 impl JsComputer {
-    /// Enciende la máquina con ese núcleo y ese disco.
+    /// Enciende la máquina con ese núcleo, ese disco y los seis bytes de su tarjeta de red.
     #[wasm_bindgen(constructor)]
-    pub fn new(kernel: &[u8], disk: Vec<u8>) -> Result<JsComputer, JsError> {
-        Ok(JsComputer(Computer::new(kernel, disk)?))
+    pub fn new(kernel: &[u8], disk: Vec<u8>, mac: &[u8]) -> Result<JsComputer, JsError> {
+        let mac = mac.try_into()?;
+        Ok(JsComputer(Computer::new(kernel, disk, mac)?))
     }
 
     /// Avanza hasta `ticks` del reloj de la máquina sin pasar de `max_steps`. Dormida, el tiempo
@@ -46,6 +50,22 @@ impl JsComputer {
     #[wasm_bindgen(js_name = typeIn)]
     pub fn type_in(&mut self, bytes: &[u8]) {
         self.0.type_in(bytes);
+    }
+
+    /// Llega una trama por el cable.
+    #[wasm_bindgen(js_name = receiveFrame)]
+    pub fn receive_frame(&mut self, frame: &[u8]) {
+        self.0.receive_frame(frame);
+    }
+
+    /// Lo que ha salido al cable desde la última vez.
+    #[wasm_bindgen(js_name = takeFrames)]
+    pub fn take_frames(&mut self) -> Vec<Uint8Array> {
+        let frames = self.0.take_frames();
+        frames
+            .iter()
+            .map(|frame| Uint8Array::from(frame.as_slice()))
+            .collect()
     }
 
     /// Lo que mide la terminal, para los programas que la usan entera.
@@ -88,6 +108,10 @@ impl JsComputer {
 
     pub fn disk(&self) -> Result<JsValue, JsError> {
         to_js(&self.0.disk())
+    }
+
+    pub fn network(&self) -> Result<JsValue, JsError> {
+        to_js(&self.0.network())
     }
 
     /// Lo que queda en el disco si se corta la corriente ahora, para volver a encender con él.

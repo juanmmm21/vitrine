@@ -5,7 +5,10 @@ version = 4
 [[package]]
 name = "abi"
 version = "0.1.0"
-source = "git+https://github.com/juanmmm21/rv64-kernel#b24a36e7d46cef61662920897515cc8b98fcde2e"
+source = "git+https://github.com/juanmmm21/rv64-kernel#77c5fa7cb05e5982e350b18388948cb3b32269c0"
+dependencies = [
+ "tcpip",
+]
 
 [[package]]
 name = "bumpalo"
@@ -22,7 +25,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 [[package]]
 name = "disk"
 version = "0.1.0"
-source = "git+https://github.com/juanmmm21/rv64-userland#c4b23e94a4e111e6d7a47b5ff37b536b9f45a0c1"
+source = "git+https://github.com/juanmmm21/rv64-userland#62eed1c4c69762c791d80df8fec348c1d206dac1"
 dependencies = [
  "journaled-fs",
 ]
@@ -100,7 +103,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 [[package]]
 name = "rv64-core"
 version = "0.1.0"
-source = "git+https://github.com/juanmmm21/rv64-machine#5c70b28bdd015a16bba70f6d44c5268626b01ff9"
+source = "git+https://github.com/juanmmm21/rv64-machine#4eee6b8177a2efc6d6ef6cdd1a9c0f4e368cfeda"
 dependencies = [
  "thiserror",
 ]
@@ -164,6 +167,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "tcpip"
+version = "0.1.0"
+source = "git+https://github.com/juanmmm21/tcpip-stack#3a1a73f2d9e5405fc86429a898bbf8ca081da4bc"
+
+[[package]]
 name = "thiserror"
 version = "2.0.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -196,9 +204,11 @@ dependencies = [
  "abi",
  "disk",
  "journaled-fs",
+ "js-sys",
  "rv64-core",
  "serde",
  "serde-wasm-bindgen",
+ "tcpip",
  "thiserror",
  "wasm-bindgen",
 ]

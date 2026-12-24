@@ -15,10 +15,12 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 # El núcleo que se enciende sale del mismo commit que este crate: ver scripts/build-system.sh.
 abi = { git = "https://github.com/juanmmm21/rv64-kernel" }
+js-sys = "0.3"
 journaled-fs = { git = "https://github.com/juanmmm21/journaled-filesystem", features = ["std"] }
 rv64-core = { git = "https://github.com/juanmmm21/rv64-machine" }
 serde = { version = "1", features = ["derive"] }
 serde-wasm-bindgen = "0.6"
+tcpip = { git = "https://github.com/juanmmm21/tcpip-stack" }
 thiserror = "2"
 wasm-bindgen = "0.2"
 

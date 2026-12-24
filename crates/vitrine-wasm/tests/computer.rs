@@ -6,6 +6,7 @@ use vitrine_wasm::{BlockKind, CallKind, Computer, DiskView, FrameUse, Pace, Powe
 
 const STEPS: u64 = 1_000_000_000;
 const MILLISECOND: u64 = 10_000;
+const MAC: [u8; 6] = [2, 0, 0, 0, 0, 1];
 
 fn published(name: &str) -> Result<Vec<u8>, String> {
     let public = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../web/public");
@@ -19,7 +20,7 @@ fn boot() -> Result<Computer, String> {
 
 fn boot_with(disk: Vec<u8>) -> Result<Computer, String> {
     let kernel = published("kernel.elf")?;
-    let mut computer = Computer::new(&kernel, disk).map_err(|error| error.to_string())?;
+    let mut computer = Computer::new(&kernel, disk, MAC).map_err(|error| error.to_string())?;
     computer.advance(50 * MILLISECOND, STEPS);
     screen(&computer)
         .ends_with("$ ")
@@ -61,6 +62,8 @@ fn it_turns_on_answers_and_turns_off() {
 #[test]
 fn time_passes_at_the_pace_it_is_given() {
     let mut computer = boot().unwrap();
+    // Al encenderse se despierta varias veces, mientras busca su dirección en la red.
+    computer.advance(3000 * MILLISECOND, STEPS);
     let before = computer.view();
     computer.advance(5000 * MILLISECOND, STEPS);
     let after = computer.view();
@@ -259,7 +262,7 @@ fn going_back_and_typing_something_else_changes_history() {
 
 #[test]
 fn a_file_that_is_not_the_kernel_is_an_error() {
-    assert!(Computer::new(b"nothing", Vec::new()).is_err());
+    assert!(Computer::new(b"nothing", Vec::new(), MAC).is_err());
 }
 
 fn blocks_of(disk: &DiskView, path: &str) -> usize {

@@ -1,7 +1,7 @@
 //! Lo que los programas piden al núcleo, visto desde la máquina: el número y los argumentos están
 //! en los registros en el momento del `ecall`, y el resultado cuando el programa sigue.
 
-use abi::{MAX_ARGUMENTS, MAX_PATH, call};
+use abi::{Ipv4Address, MAX_ARGUMENTS, MAX_PATH, call};
 use rv64_core::mmu::{PAGE_SIZE, pte};
 use rv64_core::{Machine, mapped_pages};
 use serde::Serialize;
@@ -77,6 +77,15 @@ pub(crate) fn describe(machine: &Machine) -> (usize, String, String) {
             format!("{}, {}, {}", file(first), argument(1), text(2, u64::MAX))
         }
         call::RESIZE | call::ENTRY => format!("{}, {}", file(first), argument(1)),
+        call::CONNECT => format!("{}:{}", address(first), argument(1)),
+        call::LISTEN | call::SOCKET_INFO => first.to_string(),
+        call::ACCEPT | call::CLOSE | call::RECEIVE => file(first),
+        call::SEND => format!("{}, {}", file(first), text(1, u64::MAX)),
+        call::PING => address(first),
+        call::WAIT_INPUT if argument(1) != u64::MAX => {
+            format!("{}, {} ms", file(first), argument(1))
+        }
+        call::WAIT_INPUT => file(first),
         _ => String::new(),
     };
     (number, name, arguments)
@@ -89,7 +98,14 @@ pub(crate) fn result(machine: &Machine, number: usize) -> String {
     let code = value.wrapping_neg();
     match usize::try_from(code).map(|code| abi::decode(code.wrapping_neg())) {
         Ok(Err(error)) => error.to_string(),
-        _ if matches!(number, call::OPEN | call::CREATE) => file(value),
+        _ if matches!(
+            number,
+            call::OPEN | call::CREATE | call::CONNECT | call::LISTEN | call::ACCEPT
+        ) =>
+        {
+            file(value)
+        }
+        _ if number == call::PING => format!("{value} µs"),
         _ => value.to_string(),
     }
 }
@@ -99,11 +115,20 @@ fn file(number: u64) -> String {
     format!("#{}", number as u32)
 }
 
+fn address(bits: u64) -> String {
+    Ipv4Address::from_bits(bits as u32).to_string()
+}
+
 /// El texto que hay en la memoria del programa, entre comillas y sin saltos de línea.
 fn quoted(machine: &Machine, address: u64, length: u64) -> String {
-    let bytes = read(machine, address, length.min(TEXT_LENGTH));
+    printable(&read(machine, address, length.min(TEXT_LENGTH)), length)
+}
+
+/// El principio de unos bytes que miden `length`, entre comillas y sin saltos de línea.
+pub(crate) fn printable(bytes: &[u8], length: u64) -> String {
+    let bytes = &bytes[..bytes.len().min(TEXT_LENGTH as usize)];
     let mut text = String::from("\"");
-    for character in String::from_utf8_lossy(&bytes).chars() {
+    for character in String::from_utf8_lossy(bytes).chars() {
         match character {
             '\n' => text.push('↵'),
             character if character.is_control() => text.push('·'),

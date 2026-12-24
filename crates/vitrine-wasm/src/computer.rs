@@ -2,13 +2,14 @@
 
 use rv64_core::elf::{ElfError, ElfImage};
 use rv64_core::machine::MachineError;
-use rv64_core::{Disk, Event, Machine, PowerOff, Privilege, Stop, Timeline};
+use rv64_core::{Disk, Event, Machine, Network, PowerOff, Privilege, Stop, Timeline};
 use serde::Serialize;
 use thiserror::Error;
 
 use crate::calls::Call;
 use crate::disk::{self, DiskView};
 use crate::memory::{self, MemoryView};
+use crate::network::{self, NetworkView};
 use crate::watch::{ProcessView, Turn, Watch};
 
 const RAM: usize = 128 << 20;
@@ -75,13 +76,15 @@ pub struct Computer {
     timeline: Timeline,
     watch: Watch,
     kernel_end: u64,
+    /// Dirección de `NETWORK` en el núcleo.
+    network: u64,
     /// Filas y columnas de la terminal.
     terminal_size: (u16, u16),
 }
 
 impl Computer {
-    /// La máquina encendida, con ese núcleo y ese disco.
-    pub fn new(kernel: &[u8], mut disk: Vec<u8>) -> Result<Computer, ComputerError> {
+    /// La máquina encendida, con ese núcleo, ese disco y una tarjeta de red con esa dirección.
+    pub fn new(kernel: &[u8], mut disk: Vec<u8>, mac: [u8; 6]) -> Result<Computer, ComputerError> {
         let image = ElfImage::parse(kernel)?;
         let symbol = |name: &'static str| {
             image
@@ -90,14 +93,17 @@ impl Computer {
         };
         let watch = Watch::new(symbol("PROCESS_LIST")?);
         let kernel_end = symbol("__kernel_end")?;
+        let network = symbol("NETWORK")?;
         let mut machine = Machine::new(RAM);
         machine.load(&image)?;
         disk.resize(disk.len().max(DISK), 0);
         machine.bus.insert_disk(Disk::new(disk));
+        machine.bus.insert_network(Network::new(mac));
         Ok(Computer {
             timeline: Timeline::new(machine),
             watch,
             kernel_end,
+            network,
             terminal_size: (24, 80),
         })
     }
@@ -123,6 +129,19 @@ impl Computer {
     pub fn type_in(&mut self, bytes: &[u8]) {
         self.branch();
         self.timeline.type_in(bytes);
+    }
+
+    /// Llega una trama por el cable. Apagada, se pierde.
+    pub fn receive_frame(&mut self, frame: &[u8]) {
+        if self.power() == Power::On {
+            self.branch();
+            self.timeline.receive_frame(frame);
+        }
+    }
+
+    /// Lo que ha salido al cable desde la última vez. Volver a pasar por un momento no lo repite.
+    pub fn take_frames(&mut self) -> Vec<Vec<u8>> {
+        self.timeline.take_frames()
     }
 
     /// Lo que mide la terminal desde ahora. El programa que la use entera lo pregunta al empezar.
@@ -249,6 +268,10 @@ impl Computer {
         let since = self.time().saturating_sub(WINDOW_TICKS);
         let disk = self.machine().bus.disk();
         disk.map_or_else(DiskView::default, |disk| disk::look(disk, since))
+    }
+
+    pub fn network(&self) -> NetworkView {
+        network::look(self.machine(), self.network)
     }
 
     /// Lo que quedaría en el disco si se cortara la corriente ahora mismo.
