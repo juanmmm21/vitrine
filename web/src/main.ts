@@ -12,9 +12,10 @@ import { find, setAttribute, setText } from './dom';
 import { chooseProcess, hex, seconds } from './format';
 import { controlKey, keyToText } from './keys';
 import { Memory } from './memory';
+import { Network } from './network';
 import { saveLanguage, storedLanguage, toggleTheme } from './preferences';
 import { Processes } from './processes';
-import type { Command, DiskView, MemoryView, Report, View } from './protocol';
+import type { Command, DiskView, MemoryView, NetworkView, Report, View } from './protocol';
 import { Terminal } from './terminal';
 import { TEXTS, type Texts } from './text';
 
@@ -23,11 +24,15 @@ const send = (command: Command): void => {
   worker.postMessage(command);
 };
 
+/** El otro ordenador se abre ya encendido. */
+const ALREADY_ON = '#on';
+
 let language = storedLanguage();
 let texts: Texts = TEXTS[language];
 let view: View | undefined;
 let memoryView: MemoryView | undefined;
 let diskView: DiskView | undefined;
+let networkView: NetworkView | undefined;
 let paused = false;
 let isCut = false;
 let chosen: number | undefined;
@@ -79,6 +84,11 @@ const disk = new DiskMap(
   find('#block-detail', HTMLElement),
   find('#disk-total', HTMLElement),
   find('#disk-unsaved', HTMLElement),
+);
+const network = new Network(
+  find('#address', HTMLElement),
+  find('#network-status', HTMLElement),
+  find('#packets', HTMLElement),
 );
 const calls = new Calls(find('#calls', HTMLElement));
 
@@ -134,6 +144,9 @@ function render(): void {
   if (diskView !== undefined) {
     disk.show(diskView, texts, language);
   }
+  if (networkView !== undefined) {
+    network.show(networkView, names, texts, language);
+  }
   calls.show(view.calls, selected, texts, language);
 
   if (state !== 'on') {
@@ -172,6 +185,7 @@ worker.addEventListener('message', (event: MessageEvent<Report>) => {
   isCut = report.isCut;
   memoryView = report.memory ?? memoryView;
   diskView = report.disk ?? diskView;
+  networkView = report.network ?? networkView;
   terminal.show(report.output, report.restart);
   render();
   if (first) {
@@ -237,6 +251,12 @@ slider.addEventListener('change', () => {
   dragging = false;
 });
 
+// Más estrecha que la pantalla, para ver los dos a la vez. En un móvil se abre como otra pestaña.
+find('#another', HTMLButtonElement).addEventListener('click', () => {
+  const size = `width=${String(Math.min(760, screen.availWidth))},height=${String(screen.availHeight)}`;
+  window.open(`${location.pathname}${ALREADY_ON}`, '_blank', `noopener,popup,${size}`);
+});
+
 for (const input of document.querySelectorAll<HTMLInputElement>('input[name="speed"]')) {
   input.addEventListener('change', () => {
     send({ type: 'speed', factor: Number(input.value) });
@@ -251,3 +271,6 @@ find('#language', HTMLButtonElement).addEventListener('click', () => {
 });
 
 applyTexts();
+if (location.hash === ALREADY_ON) {
+  power.click();
+}

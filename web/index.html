@@ -85,7 +85,7 @@
               <button type="button" class="chip" data-type="ls /bin">ls /bin</button>
               <button type="button" class="chip" data-type="edit hello.txt">edit hello.txt</button>
               <button type="button" class="chip" data-type="snake">snake</button>
-              <button type="button" class="chip" data-type="ps">ps</button>
+              <button type="button" class="chip" data-type="chat">chat</button>
               <button type="button" class="chip" data-type="primes 2000000 &">primes &amp;</button>
               <button type="button" class="chip" data-type="count">count</button>
               <button type="button" class="chip" data-type="crash">crash</button>
@@ -114,67 +114,91 @@
           <div class="processes" id="processes"></div>
         </section>
 
-        <section class="panel memory" aria-labelledby="memory-title">
-          <div class="panel-head">
-            <h2 class="label" id="memory-title" data-t="memory">Memoria</h2>
-            <p class="note" id="memory-total"></p>
-          </div>
-          <div class="memory-body">
-            <div class="frames" id="frames" aria-hidden="true"></div>
-            <div>
-              <ul class="regions" id="regions"></ul>
-              <ul class="legend">
-                <li>
-                  <i data-use="kernel" data-owner="none"></i
-                  ><span data-t="kernelLabel">núcleo</span>
-                </li>
-                <li>
-                  <i data-use="data" data-owner="other"></i
-                  ><span data-t="others">otros programas</span>
-                </li>
-                <li><i data-use="free" data-owner="none"></i><span data-t="free">libre</span></li>
-              </ul>
+        <div class="column left">
+          <section class="panel memory" aria-labelledby="memory-title">
+            <div class="panel-head">
+              <h2 class="label" id="memory-title" data-t="memory">Memoria</h2>
+              <p class="note" id="memory-total"></p>
             </div>
-          </div>
-          <p class="note detail" id="frame-detail"></p>
-        </section>
+            <div class="memory-body" role="group" tabindex="0" aria-labelledby="memory-title">
+              <div class="frames" id="frames" aria-hidden="true"></div>
+              <div>
+                <ul class="regions" id="regions"></ul>
+                <ul class="legend">
+                  <li>
+                    <i data-use="kernel" data-owner="none"></i
+                    ><span data-t="kernelLabel">núcleo</span>
+                  </li>
+                  <li>
+                    <i data-use="data" data-owner="other"></i
+                    ><span data-t="others">otros programas</span>
+                  </li>
+                  <li><i data-use="free" data-owner="none"></i><span data-t="free">libre</span></li>
+                </ul>
+              </div>
+            </div>
+            <p class="note detail" id="frame-detail"></p>
+          </section>
 
-        <section class="panel disk" aria-labelledby="disk-title">
-          <div class="panel-head">
-            <h2 class="label" id="disk-title" data-t="disk">Disco</h2>
-            <p class="note" id="disk-total"></p>
-          </div>
-          <div class="blocks" id="blocks" aria-hidden="true"></div>
-          <p class="note detail" id="block-detail"></p>
-          <ul class="legend disk-legend">
-            <li><i data-block="selected"></i><span data-t="lastFile">último usado</span></li>
-            <li><i data-block="file"></i><span data-t="otherFiles">otros ficheros</span></li>
-            <li><i data-block="system"></i><span data-t="accounts">índices</span></li>
-            <li><i data-block="journal"></i><span data-t="journal">diario</span></li>
-            <li>
-              <i data-block="file" data-touch="written"></i
-              ><span data-t="recent">recién escrito</span>
-            </li>
-            <li>
-              <i data-block="file" data-unsaved="true"></i
-              ><span data-t="onlyInCache">solo en la caché</span>
-            </li>
-          </ul>
-          <div class="cut">
-            <button type="button" class="chip" data-command="power-cut" id="cut" data-t="cutPower">
-              Cortar la corriente
-            </button>
-            <p class="note" id="disk-unsaved"></p>
-          </div>
-        </section>
+          <section class="panel network" aria-labelledby="network-title">
+            <div class="panel-head">
+              <h2 class="label" id="network-title" data-t="network">Red</h2>
+              <p class="note" id="address"></p>
+            </div>
+            <div class="network-how">
+              <p class="note" id="network-status"></p>
+              <button type="button" class="chip" id="another" data-t="openAnother">
+                Abrir otro ordenador ↗
+              </button>
+            </div>
+            <ol class="packets" id="packets" tabindex="0" aria-labelledby="network-title"></ol>
+          </section>
+        </div>
 
-        <section class="panel system-calls" aria-labelledby="calls-title">
-          <div class="panel-head">
-            <h2 class="label" id="calls-title" data-t="calls">Llamadas al sistema</h2>
-            <p class="note" data-t="callsNote">Lo que los programas le piden al núcleo</p>
-          </div>
-          <ol class="calls" id="calls" tabindex="0" aria-labelledby="calls-title"></ol>
-        </section>
+        <div class="column right">
+          <section class="panel disk" aria-labelledby="disk-title">
+            <div class="panel-head">
+              <h2 class="label" id="disk-title" data-t="disk">Disco</h2>
+              <p class="note" id="disk-total"></p>
+            </div>
+            <div class="blocks" id="blocks" aria-hidden="true"></div>
+            <p class="note detail" id="block-detail"></p>
+            <ul class="legend disk-legend">
+              <li><i data-block="selected"></i><span data-t="lastFile">último usado</span></li>
+              <li><i data-block="file"></i><span data-t="otherFiles">otros ficheros</span></li>
+              <li><i data-block="system"></i><span data-t="accounts">índices</span></li>
+              <li><i data-block="journal"></i><span data-t="journal">diario</span></li>
+              <li>
+                <i data-block="file" data-touch="written"></i
+                ><span data-t="recent">recién escrito</span>
+              </li>
+              <li>
+                <i data-block="file" data-unsaved="true"></i
+                ><span data-t="onlyInCache">solo en la caché</span>
+              </li>
+            </ul>
+            <div class="cut">
+              <button
+                type="button"
+                class="chip"
+                data-command="power-cut"
+                id="cut"
+                data-t="cutPower"
+              >
+                Cortar la corriente
+              </button>
+              <p class="note" id="disk-unsaved"></p>
+            </div>
+          </section>
+
+          <section class="panel system-calls" aria-labelledby="calls-title">
+            <div class="panel-head">
+              <h2 class="label" id="calls-title" data-t="calls">Llamadas al sistema</h2>
+              <p class="note" data-t="callsNote">Lo que los programas le piden al núcleo</p>
+            </div>
+            <ol class="calls" id="calls" tabindex="0" aria-labelledby="calls-title"></ol>
+          </section>
+        </div>
       </div>
 
       <section class="transport" data-t-label="controls" aria-label="Controles de tiempo">

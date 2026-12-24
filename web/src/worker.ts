@@ -1,7 +1,7 @@
 // La máquina corre aquí, lejos de la página: aunque vaya a tope, la página no se congela.
 
 import { TICKS_PER_MILLISECOND, type Command, type Report } from './protocol';
-import type { DiskView, MemoryView, View } from './protocol';
+import type { DiskView, MemoryView, NetworkView, View } from './protocol';
 import init, { Computer } from './wasm/vitrine_wasm';
 
 /** Trabajo seguido antes de atender mensajes. */
@@ -12,6 +12,11 @@ const VIEW_INTERVAL_MS = 50;
 const MEMORY_INTERVAL_MS = 150;
 /** Con la pestaña dormida no se intenta recuperar todo el tiempo perdido. */
 const MAX_LAG_MS = 100;
+
+/** El cable: todas las pestañas de esta web en el mismo navegador. */
+const cable = new BroadcastChannel('vitrine.cable');
+/** Con el 2 delante, como las que no son de ningún fabricante. */
+const mac = Uint8Array.of(2, ...crypto.getRandomValues(new Uint8Array(5)));
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 
@@ -61,7 +66,7 @@ async function powerOn(): Promise<void> {
     disk ?? download('disk.img'),
     init(),
   ]);
-  computer = new Computer(kernel, disk);
+  computer = new Computer(kernel, disk, mac);
   computer.setTerminalSize(terminalSize.rows, terminalSize.columns);
   paused = false;
   isCut = false;
@@ -95,10 +100,17 @@ function report(machine: Computer, everything: boolean): void {
     lastMemory = now;
     message.memory = machine.memory() as MemoryView;
     message.disk = machine.disk() as DiskView;
+    message.network = machine.network() as NetworkView;
   }
   printed = view.printed;
   restart = false;
   send(message);
+}
+
+function sendFrames(machine: Computer): void {
+  for (const frame of machine.takeFrames()) {
+    cable.postMessage(frame);
+  }
 }
 
 function tick(): void {
@@ -118,6 +130,7 @@ function tick(): void {
     }
     // Si no da tiempo, la máquina va más despacio que el reloj: no se acumula deuda.
     owed -= ticks;
+    sendFrames(computer);
     const on = computer.isOn();
     report(computer, !on);
     if (on) {
@@ -136,6 +149,7 @@ function pauseAnd(action: (machine: Computer) => void): void {
   isCut = false;
   clearTimeout(timer);
   action(computer);
+  sendFrames(computer);
   report(computer, true);
 }
 
@@ -200,6 +214,19 @@ function handle(command: Command): void {
       break;
   }
 }
+
+// En pausa no hay quien la recoja: se pierde, como en un cable de verdad. TCP la repetirá.
+cable.addEventListener('message', (event: MessageEvent<unknown>) => {
+  if (computer === undefined || paused || !(event.data instanceof Uint8Array)) {
+    return;
+  }
+  try {
+    computer.receiveFrame(event.data);
+    tick();
+  } catch (error) {
+    fail(error);
+  }
+});
 
 scope.addEventListener('message', (event: MessageEvent<Command>) => {
   try {

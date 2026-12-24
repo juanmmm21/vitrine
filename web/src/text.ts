@@ -1,6 +1,13 @@
 // Los textos de la página, en español y en inglés. El HTML trae el español.
 
-import type { BlockKind, FrameUse, ProcessState, Touch } from './protocol';
+import type {
+  BlockKind,
+  ConnectionState,
+  FrameUse,
+  PacketKind,
+  ProcessState,
+  Touch,
+} from './protocol';
 
 export type Language = 'es' | 'en';
 
@@ -47,6 +54,37 @@ const es = {
   accounts: 'índices',
   journal: 'diario',
   recent: 'recién escrito',
+  network: 'Red',
+  searchingAddress: 'Buscando dirección…',
+  openAnother: 'Abrir otro ordenador ↗',
+  howToTalk: (address: string) => `Abre otro, escribe chat aquí y chat ${address} en él.`,
+  sent: 'Enviado:',
+  received: 'Recibido:',
+  connections: {
+    listening: 'espera en el puerto',
+    connecting: 'llama a',
+    connected: 'habla con',
+    closing: 'se despide de',
+    closed: 'cerrada',
+  } satisfies Record<ConnectionState, string>,
+  packets: {
+    probe: (address) => `¿Está libre ${address}?`,
+    claim: (address) => `${address} es mía`,
+    whoHas: (address) => `¿Quién es ${address}?`,
+    isAt: (address) => `${address} soy yo`,
+    ping: () => 'ping',
+    pong: () => 'respuesta al ping',
+    call: (port) => `llama al puerto ${port}`,
+    accept: () => 'acepta la llamada',
+    data: (text) => text,
+    received: () => 'recibido',
+    end: () => 'no tiene más que decir',
+    refuse: () => 'corta la llamada',
+    unknown: () => 'algo que no se entiende',
+  } satisfies Record<PacketKind, (detail: string) => string> as Record<
+    PacketKind,
+    (detail: string) => string
+  >,
   calls: 'Llamadas al sistema',
   callsNote: 'Lo que los programas le piden al núcleo',
   noCalls: 'Todavía ninguna',
@@ -73,6 +111,7 @@ const es = {
     reading: 'espera teclado',
     waiting: 'espera a otro',
     finished: 'terminado',
+    network: 'espera a la red',
   } satisfies Record<ProcessState, string>,
   uses: {
     free: 'libre',
@@ -139,6 +178,34 @@ const en: Texts = {
   accounts: 'indexes',
   journal: 'journal',
   recent: 'just written',
+  network: 'Network',
+  searchingAddress: 'Looking for an address…',
+  openAnother: 'Open another computer ↗',
+  howToTalk: (address) => `Open another, type chat here and chat ${address} there.`,
+  sent: 'Sent:',
+  received: 'Received:',
+  connections: {
+    listening: 'waiting on port',
+    connecting: 'calling',
+    connected: 'talking to',
+    closing: 'leaving',
+    closed: 'closed',
+  },
+  packets: {
+    probe: (address) => `Is ${address} free?`,
+    claim: (address) => `${address} is mine`,
+    whoHas: (address) => `Who is ${address}?`,
+    isAt: (address) => `I am ${address}`,
+    ping: () => 'ping',
+    pong: () => 'ping answered',
+    call: (port) => `calls port ${port}`,
+    accept: () => 'takes the call',
+    data: (text) => text,
+    received: () => 'got it',
+    end: () => 'has nothing more to say',
+    refuse: () => 'cuts the call',
+    unknown: () => 'something nobody understands',
+  },
   calls: 'System calls',
   callsNote: 'What programs ask of the kernel',
   noCalls: 'None yet',
@@ -165,6 +232,7 @@ const en: Texts = {
     reading: 'waiting for keys',
     waiting: 'waiting for another',
     finished: 'finished',
+    network: 'waiting for the network',
   },
   uses: {
     free: 'free',

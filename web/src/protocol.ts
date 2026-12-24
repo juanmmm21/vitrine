@@ -1,7 +1,8 @@
 // Lo que se dicen la página y el worker donde corre la máquina. Las vistas llegan tal cual de
-// Rust: ver `View`, `MemoryView` y `DiskView` en crates/vitrine-wasm.
+// Rust: ver `View`, `MemoryView`, `DiskView` y `NetworkView` en crates/vitrine-wasm.
 
-export type ProcessState = 'running' | 'ready' | 'sleeping' | 'reading' | 'waiting' | 'finished';
+export type ProcessState =
+  'running' | 'ready' | 'sleeping' | 'reading' | 'waiting' | 'finished' | 'network';
 
 export interface ProcessView {
   id: number;
@@ -91,6 +92,48 @@ export interface DiskView {
   lastFile: number | null | undefined;
 }
 
+export type PacketKind =
+  | 'probe'
+  | 'claim'
+  | 'whoHas'
+  | 'isAt'
+  | 'ping'
+  | 'pong'
+  | 'call'
+  | 'accept'
+  | 'data'
+  | 'received'
+  | 'end'
+  | 'refuse'
+  | 'unknown';
+
+export interface Packet {
+  time: number;
+  isSent: boolean;
+  kind: PacketKind;
+  /** La dirección por la que se pregunta, el puerto al que se llama o lo que lleva dentro. */
+  detail: string;
+  source: string;
+  target: string;
+  length: number;
+}
+
+export type ConnectionState = 'listening' | 'connecting' | 'connected' | 'closing' | 'closed';
+
+export interface Connection {
+  /** Cero si el programa ya la ha soltado. */
+  process: number;
+  state: ConnectionState;
+  localPort: number;
+  remote: string | null | undefined;
+}
+
+export interface NetworkView {
+  address: string | null | undefined;
+  connections: Connection[];
+  packets: Packet[];
+}
+
 export type Command =
   | { type: 'power-on' }
   | { type: 'power-cut' }
@@ -117,6 +160,7 @@ export type Report =
       restart: boolean;
       memory?: MemoryView;
       disk?: DiskView;
+      network?: NetworkView;
     }
   | { type: 'error'; message: string };
 
