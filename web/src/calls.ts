@@ -49,7 +49,7 @@ function line(call: Call, selected: number, texts: Texts, language: Language): H
   if (call.kind === 'fault') {
     item.append(create('span', 'call-result', `✕ ${texts.fault}`));
   } else if (call.result !== null && call.result !== undefined) {
-    item.append(create('span', 'call-result', `→ ${String(call.result)}`));
+    item.append(create('span', 'call-result', `→ ${call.result}`));
   } else {
     item.append(create('span', 'call-result', '…'));
   }

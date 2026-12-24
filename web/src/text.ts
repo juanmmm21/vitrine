@@ -1,6 +1,6 @@
 // Los textos de la página, en español y en inglés. El HTML trae el español.
 
-import type { FrameUse, ProcessState } from './protocol';
+import type { BlockKind, FrameUse, ProcessState, Touch } from './protocol';
 
 export type Language = 'es' | 'en';
 
@@ -13,12 +13,20 @@ const es = {
   powerOnAgain: 'Volver a encender',
   starting: 'Encendiendo…',
   off: 'Apagado',
+  cut: 'Sin corriente. Al volver a encender se ve qué ha sobrevivido.',
   failed: 'El sistema se ha apagado con un error',
   theme: 'Cambiar entre claro y oscuro',
   language: 'EN: read this in English',
   terminal: 'Terminal',
   terminalInput: 'Teclado de la terminal',
+  terminalHelp: 'El tabulador completa nombres. Para salir de la terminal, Escape y tabulador.',
   try: 'Prueba',
+  keys: 'Teclas',
+  up: 'Arriba',
+  down: 'Abajo',
+  left: 'Izquierda',
+  right: 'Derecha',
+  enter: 'Intro',
   processes: 'Procesador',
   processesNote: 'Quién lo tiene en los últimos 300 ms',
   process: 'Proceso',
@@ -26,6 +34,19 @@ const es = {
   cpu: 'Tiempo de procesador',
   memory: 'Memoria',
   memoryNote: 'Cada cuadro es una página de 4 KiB',
+  disk: 'Disco',
+  diskNote: 'Cada cuadro es un bloque de 4 KiB',
+  cutPower: 'Cortar la corriente',
+  onlyInCache: 'solo en la caché',
+  unsaved: (blocks: number) =>
+    blocks === 0
+      ? 'Todo escrito de verdad'
+      : `${String(blocks)} ${blocks === 1 ? 'bloque' : 'bloques'} solo en la caché`,
+  lastFile: 'último usado',
+  otherFiles: 'otros ficheros',
+  accounts: 'índices',
+  journal: 'diario',
+  recent: 'recién escrito',
   calls: 'Llamadas al sistema',
   callsNote: 'Lo que los programas le piden al núcleo',
   noCalls: 'Todavía ninguna',
@@ -61,6 +82,16 @@ const es = {
     constants: 'constantes',
     data: 'datos',
   } satisfies Record<FrameUse, string>,
+  blocks: {
+    free: 'libre',
+    superblock: 'cabecera del disco',
+    journal: 'diario',
+    bitmap: 'mapa de bloques libres',
+    inodes: 'tabla de ficheros',
+    data: 'contenido',
+    index: 'lista de sus bloques',
+  } satisfies Record<BlockKind, string>,
+  touches: { read: 'recién leído', written: 'recién escrito' } satisfies Record<Touch, string>,
 };
 
 export type Texts = typeof es;
@@ -74,12 +105,20 @@ const en: Texts = {
   powerOnAgain: 'Turn on again',
   starting: 'Turning on…',
   off: 'Off',
+  cut: 'No power. Turn it on again to see what survived.',
   failed: 'The system powered off with an error',
   theme: 'Switch between light and dark',
   language: 'ES: leer en español',
   terminal: 'Terminal',
   terminalInput: 'Terminal keyboard',
+  terminalHelp: 'Tab completes names. To leave the terminal, press Escape and then Tab.',
   try: 'Try',
+  keys: 'Keys',
+  up: 'Up',
+  down: 'Down',
+  left: 'Left',
+  right: 'Right',
+  enter: 'Enter',
   processes: 'Processor',
   processesNote: 'Who has had it for the last 300 ms',
   process: 'Process',
@@ -87,6 +126,19 @@ const en: Texts = {
   cpu: 'Processor time',
   memory: 'Memory',
   memoryNote: 'Each square is a 4 KiB page',
+  disk: 'Disk',
+  diskNote: 'Each square is a 4 KiB block',
+  cutPower: 'Cut the power',
+  onlyInCache: 'only in the cache',
+  unsaved: (blocks) =>
+    blocks === 0
+      ? 'Everything is really written'
+      : `${String(blocks)} ${blocks === 1 ? 'block' : 'blocks'} only in the cache`,
+  lastFile: 'last one used',
+  otherFiles: 'other files',
+  accounts: 'indexes',
+  journal: 'journal',
+  recent: 'just written',
   calls: 'System calls',
   callsNote: 'What programs ask of the kernel',
   noCalls: 'None yet',
@@ -122,6 +174,16 @@ const en: Texts = {
     constants: 'constants',
     data: 'data',
   },
+  blocks: {
+    free: 'free',
+    superblock: 'disk header',
+    journal: 'journal',
+    bitmap: 'map of free blocks',
+    inodes: 'table of files',
+    data: 'contents',
+    index: 'list of its blocks',
+  },
+  touches: { read: 'just read', written: 'just written' },
 };
 
 export const TEXTS: Record<Language, Texts> = { es, en };

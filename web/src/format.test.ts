@@ -21,7 +21,7 @@ test('calls and faults read differently', () => {
     program: 'shell',
     name: 'write',
     arguments: '"a"',
-    result: 1,
+    result: '1',
   };
   expect(callText(call)).toBe('write("a")');
   const fault: Call = { ...call, kind: 'fault', name: 'page fault', arguments: '0x80000000' };

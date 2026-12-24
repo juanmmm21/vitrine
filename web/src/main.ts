@@ -1,17 +1,20 @@
 import '@fontsource/geist-sans/latin-400.css';
 import '@fontsource/geist-sans/latin-500.css';
 import '@fontsource/geist-mono/latin-400.css';
+import '@fontsource/geist-mono/symbols2-400.css';
 import '@fontsource/geist-mono/latin-500.css';
 import '@fontsource/instrument-serif/latin-400-italic.css';
 import './styles.css';
 
 import { Calls } from './calls';
+import { DiskMap } from './disk';
 import { find, setAttribute, setText } from './dom';
 import { chooseProcess, hex, seconds } from './format';
+import { controlKey, keyToText } from './keys';
 import { Memory } from './memory';
 import { saveLanguage, storedLanguage, toggleTheme } from './preferences';
 import { Processes } from './processes';
-import type { Command, MemoryView, Report, View } from './protocol';
+import type { Command, DiskView, MemoryView, Report, View } from './protocol';
 import { Terminal } from './terminal';
 import { TEXTS, type Texts } from './text';
 
@@ -24,7 +27,9 @@ let language = storedLanguage();
 let texts: Texts = TEXTS[language];
 let view: View | undefined;
 let memoryView: MemoryView | undefined;
+let diskView: DiskView | undefined;
 let paused = false;
+let isCut = false;
 let chosen: number | undefined;
 /** Con el dedo, enfocar la terminal abriría el teclado encima de lo que se quiere ver. */
 const typesOnKeyboard = matchMedia('(pointer: fine)').matches;
@@ -42,12 +47,20 @@ const clock = find('#clock', HTMLElement);
 const mode = find('#mode', HTMLElement);
 const hint = find('#hint', HTMLElement);
 
-const terminal = new Terminal((text) => {
+function type(text: string): void {
   if (paused) {
     hint.hidden = false;
     return;
   }
   send({ type: 'keys', bytes: new TextEncoder().encode(text) });
+}
+
+const terminal = new Terminal(type, (size) => {
+  send({ type: 'size', ...size });
+  // El programa que la usa entera ya preguntó: con Ctrl+L vuelve a hacerlo.
+  if (terminal.isFullScreen && !paused) {
+    type(controlKey('l'));
+  }
 });
 const choose = (process: number): void => {
   chosen = process;
@@ -60,6 +73,12 @@ const memory = new Memory(
   find('#regions', HTMLElement),
   find('#memory-total', HTMLElement),
   choose,
+);
+const disk = new DiskMap(
+  find('#blocks', HTMLElement),
+  find('#block-detail', HTMLElement),
+  find('#disk-total', HTMLElement),
+  find('#disk-unsaved', HTMLElement),
 );
 const calls = new Calls(find('#calls', HTMLElement));
 
@@ -105,16 +124,21 @@ function render(): void {
   }
   const selected = chooseProcess(chosen, view.processes);
   const names = new Map(view.processes.map((process) => [process.id, process.name]));
-  document.body.dataset.power = view.power;
+  const state = isCut ? 'cut' : view.power;
+  document.body.dataset.power = state;
+  document.body.dataset.fullScreen = String(terminal.isFullScreen);
   processes.show(view, selected, texts, language);
   if (memoryView !== undefined) {
     memory.show(memoryView, names, selected, texts, language);
   }
+  if (diskView !== undefined) {
+    disk.show(diskView, texts, language);
+  }
   calls.show(view.calls, selected, texts, language);
 
-  if (view.power !== 'on') {
+  if (state !== 'on') {
     setText(power, texts.powerOnAgain);
-    setText(powerNote, view.power === 'off' ? texts.off : texts.failed);
+    setText(powerNote, texts[state]);
     power.disabled = false;
   }
   setText(pause, paused ? texts.resume : texts.pause);
@@ -145,7 +169,9 @@ worker.addEventListener('message', (event: MessageEvent<Report>) => {
   const first = view === undefined || document.body.dataset.power === 'starting';
   view = report.view;
   paused = report.paused;
+  isCut = report.isCut;
   memoryView = report.memory ?? memoryView;
+  diskView = report.disk ?? diskView;
   terminal.show(report.output, report.restart);
   render();
   if (first) {
@@ -184,8 +210,20 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-command
 
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-type]')) {
   button.addEventListener('click', () => {
-    const text = button.dataset.type ?? '';
-    terminal.type(text === '^C' ? '\x03' : `${text}\r`);
+    terminal.type(`${button.dataset.type ?? ''}\r`);
+    focusTerminal();
+  });
+}
+
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-key], [data-control]')) {
+  const { key = '', control } = button.dataset;
+  const press = { key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false };
+  const text = control === undefined ? keyToText(press) : controlKey(control);
+  if (text === undefined) {
+    throw new Error(`vitrine: la tecla ${key} no manda nada`);
+  }
+  button.addEventListener('click', () => {
+    terminal.type(text);
     focusTerminal();
   });
 }

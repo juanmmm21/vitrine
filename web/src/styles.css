@@ -237,12 +237,20 @@ h1 > span {
   margin-bottom: auto;
 }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 [data-power='never'] :is(.bench, .transport),
 [data-power='starting'] :is(.bench, .transport) {
   display: none;
 }
 
-:is([data-power='on'], [data-power='off'], [data-power='failed']) .intro {
+:is([data-power='on'], [data-power='off'], [data-power='failed'], [data-power='cut']) .intro {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -254,12 +262,12 @@ h1 > span {
   display: none;
 }
 
-:is([data-power='off'], [data-power='failed']) .power {
+:is([data-power='off'], [data-power='failed'], [data-power='cut']) .power {
   margin: 0;
   padding: 8px var(--gutter) 16px;
 }
 
-:is([data-power='off'], [data-power='failed']) .power .btn {
+:is([data-power='off'], [data-power='failed'], [data-power='cut']) .power .btn {
   padding: 10px 20px;
 }
 
@@ -270,9 +278,10 @@ h1 > span {
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   grid-template-areas:
     'terminal processor processor'
+    'terminal memory disk'
     'terminal memory calls';
   border-block: 1px solid var(--line);
   animation: arrive 1.1s var(--ease-out);
@@ -317,6 +326,12 @@ h1 > span {
   border-top: 1px solid var(--line);
 }
 
+.disk {
+  grid-area: disk;
+  border-left: 1px solid var(--line);
+  border-top: 1px solid var(--line);
+}
+
 .system-calls {
   grid-area: calls;
   border-left: 1px solid var(--line);
@@ -335,6 +350,40 @@ h1 > span {
   font: 400 0.82rem/1.5 var(--font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* La pantalla de los programas que la usan entera. Más junta, para que las casillas de Snake salgan
+   cuadradas. */
+.screen :is(#screen-grid, .probe) {
+  font: 400 0.82rem/1.25 var(--font-mono);
+  white-space: pre;
+}
+
+.screen-row {
+  height: 1.25em;
+  overflow: hidden;
+}
+
+/* Fija, para que no cuente en lo que se puede desplazar. */
+.probe {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: block;
+  visibility: hidden;
+}
+
+[data-style='reverse'] {
+  background: var(--fg-1);
+  color: var(--bg);
+}
+
+[data-style='green'] {
+  color: var(--accent);
+}
+
+[data-power='cut'] .screen pre {
+  color: var(--fg-3);
 }
 
 .cursor {
@@ -362,13 +411,34 @@ h1 > span {
   font-size: 16px;
 }
 
+/* Encima de la terminal: si le quitara sitio, cambiaría lo que mide. */
 .hint {
-  margin-top: 8px;
+  align-self: flex-start;
+  margin-top: -1.4em;
+  line-height: 1.4;
+  z-index: 1;
+  background: var(--bg-1);
   font-size: 0.85rem;
   color: var(--accent);
 }
 
+/* Las órdenes y las teclas ocupan el mismo sitio, para que cambiar de unas a otras no mueva la
+   terminal. */
+.buttons {
+  display: grid;
+}
+
+.buttons > * {
+  grid-area: 1 / 1;
+}
+
+[data-full-screen='true'] #try,
+body:not([data-full-screen='true']) #keys {
+  visibility: hidden;
+}
+
 .try {
+  align-content: start;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -384,6 +454,7 @@ h1 > span {
   background: none;
   font: 400 0.76rem/1 var(--font-mono);
   color: var(--fg-1);
+  touch-action: manipulation;
   transition:
     color 0.3s var(--ease-out),
     border-color 0.3s var(--ease-out);
@@ -561,7 +632,82 @@ i[data-owner='selected'][data-use='table'] {
   color: var(--fg-2);
 }
 
-#frame-detail {
+/* Disco */
+
+.blocks {
+  display: grid;
+  grid-template-columns: repeat(48, minmax(0, 1fr));
+  gap: 2px;
+}
+
+i[data-block] {
+  aspect-ratio: 1;
+  border-radius: 1.5px;
+  background: color-mix(in srgb, var(--fg-3) 62%, var(--bg));
+}
+
+i[data-block='free'] {
+  background: var(--bg-3);
+}
+
+i[data-block='system'] {
+  background: var(--fg-1);
+}
+
+i[data-block='journal'] {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--fg-3);
+}
+
+i[data-block='selected'] {
+  background: var(--accent);
+}
+
+i[data-touch='read'] {
+  outline: 1px solid var(--fg-3);
+}
+
+i[data-touch='written'] {
+  outline: 1.5px solid var(--fg);
+}
+
+/* Un hueco en el centro: aún no está escrito de verdad. */
+i[data-unsaved='true'] {
+  background-image: radial-gradient(circle at center, var(--bg) 0 34%, transparent 38%);
+}
+
+.disk-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+
+.legend.disk-legend li {
+  grid-template-columns: 9px auto;
+  gap: 8px;
+  font-size: 0.76rem;
+  padding-block: 2px;
+}
+
+.cut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-top: 10px;
+}
+
+.cut .chip {
+  white-space: nowrap;
+}
+
+[data-power='off'] #cut,
+[data-power='failed'] #cut,
+[data-power='cut'] #cut {
+  display: none;
+}
+
+.detail {
   margin-top: 12px;
   font: 400 0.74rem/1.5 var(--font-mono);
   min-height: 1.5em;
@@ -711,7 +857,16 @@ i[data-owner='selected'][data-use='table'] {
 }
 
 @media (min-width: 1081px) {
-  :is([data-power='on'], [data-power='off'], [data-power='failed']) {
+  /* En el hueco de la barra: si empujara la terminal, cambiaría lo que mide. */
+  :is([data-power='off'], [data-power='failed'], [data-power='cut']) .power {
+    position: absolute;
+    top: 0;
+    left: 9rem;
+    height: 60px;
+    padding: 0;
+  }
+
+  :is([data-power='on'], [data-power='off'], [data-power='failed'], [data-power='cut']) {
     height: 100dvh;
     min-height: 640px;
   }
@@ -722,11 +877,12 @@ i[data-owner='selected'][data-use='table'] {
     flex: none;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
-    grid-template-areas: 'terminal' 'processor' 'memory' 'calls';
+    grid-template-areas: 'terminal' 'processor' 'memory' 'disk' 'calls';
   }
 
   .processor,
   .memory,
+  .disk,
   .system-calls {
     border-left: 0;
     border-top: 1px solid var(--line);
@@ -766,8 +922,18 @@ i[data-owner='selected'][data-use='table'] {
 }
 
 @media (max-width: 640px) {
-  .screen pre {
+  .screen :is(pre, .probe, #screen-grid) {
     font-size: 0.72rem;
+  }
+
+  .blocks {
+    grid-template-columns: repeat(32, minmax(0, 1fr));
+  }
+
+  /* Se juega con los dedos. */
+  #keys .chip[data-key] {
+    min-width: 44px;
+    min-height: 44px;
   }
 
   .process {

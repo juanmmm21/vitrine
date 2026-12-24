@@ -61,10 +61,15 @@
             <h2 class="label" id="terminal-title" data-t="terminal">Terminal</h2>
           </div>
           <div class="screen" id="screen">
-            <pre><span id="screen-above"></span><span id="screen-before"></span><span id="screen-cursor" class="cursor"> </span><span id="screen-after"></span></pre>
+            <pre
+              id="screen-text"
+            ><span id="screen-above"></span><span id="screen-before"></span><span id="screen-cursor" class="cursor"> </span><span id="screen-after"></span></pre>
+            <pre id="screen-grid" hidden></pre>
+            <span class="probe" id="screen-probe" aria-hidden="true"></span>
             <textarea
               id="keyboard"
               data-t-label="terminalInput"
+              aria-describedby="terminal-help"
               autocapitalize="off"
               autocomplete="off"
               autocorrect="off"
@@ -72,15 +77,32 @@
               rows="1"
             ></textarea>
           </div>
+          <p class="visually-hidden" id="terminal-help" data-t="terminalHelp"></p>
           <p class="hint" id="hint" role="status" data-t="pausedHint" hidden></p>
-          <div class="try">
-            <span class="label" data-t="try">Prueba</span>
-            <button type="button" class="chip" data-type="ls">ls</button>
-            <button type="button" class="chip" data-type="ps">ps</button>
-            <button type="button" class="chip" data-type="primes 2000000 &">primes &amp;</button>
-            <button type="button" class="chip" data-type="count">count</button>
-            <button type="button" class="chip" data-type="crash">crash</button>
-            <button type="button" class="chip" data-type="^C">Ctrl+C</button>
+          <div class="buttons">
+            <div class="try" id="try">
+              <span class="label" data-t="try">Prueba</span>
+              <button type="button" class="chip" data-type="ls /bin">ls /bin</button>
+              <button type="button" class="chip" data-type="edit hello.txt">edit hello.txt</button>
+              <button type="button" class="chip" data-type="snake">snake</button>
+              <button type="button" class="chip" data-type="ps">ps</button>
+              <button type="button" class="chip" data-type="primes 2000000 &">primes &amp;</button>
+              <button type="button" class="chip" data-type="count">count</button>
+              <button type="button" class="chip" data-type="crash">crash</button>
+              <button type="button" class="chip" data-control="c">Ctrl+C</button>
+            </div>
+            <div class="try" id="keys">
+              <span class="label" data-t="keys">Teclas</span>
+              <button type="button" class="chip" data-key="ArrowLeft" data-t-label="left">←</button>
+              <button type="button" class="chip" data-key="ArrowUp" data-t-label="up">↑</button>
+              <button type="button" class="chip" data-key="ArrowDown" data-t-label="down">↓</button>
+              <button type="button" class="chip" data-key="ArrowRight" data-t-label="right">
+                →
+              </button>
+              <button type="button" class="chip" data-key="Enter" data-t="enter">Intro</button>
+              <button type="button" class="chip" data-control="s">Ctrl+S</button>
+              <button type="button" class="chip" data-control="x">Ctrl+X</button>
+            </div>
           </div>
         </section>
 
@@ -114,7 +136,36 @@
               </ul>
             </div>
           </div>
-          <p class="note" id="frame-detail"></p>
+          <p class="note detail" id="frame-detail"></p>
+        </section>
+
+        <section class="panel disk" aria-labelledby="disk-title">
+          <div class="panel-head">
+            <h2 class="label" id="disk-title" data-t="disk">Disco</h2>
+            <p class="note" id="disk-total"></p>
+          </div>
+          <div class="blocks" id="blocks" aria-hidden="true"></div>
+          <p class="note detail" id="block-detail"></p>
+          <ul class="legend disk-legend">
+            <li><i data-block="selected"></i><span data-t="lastFile">último usado</span></li>
+            <li><i data-block="file"></i><span data-t="otherFiles">otros ficheros</span></li>
+            <li><i data-block="system"></i><span data-t="accounts">índices</span></li>
+            <li><i data-block="journal"></i><span data-t="journal">diario</span></li>
+            <li>
+              <i data-block="file" data-touch="written"></i
+              ><span data-t="recent">recién escrito</span>
+            </li>
+            <li>
+              <i data-block="file" data-unsaved="true"></i
+              ><span data-t="onlyInCache">solo en la caché</span>
+            </li>
+          </ul>
+          <div class="cut">
+            <button type="button" class="chip" data-command="power-cut" id="cut" data-t="cutPower">
+              Cortar la corriente
+            </button>
+            <p class="note" id="disk-unsaved"></p>
+          </div>
         </section>
 
         <section class="panel system-calls" aria-labelledby="calls-title">

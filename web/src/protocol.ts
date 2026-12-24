@@ -1,5 +1,5 @@
 // Lo que se dicen la página y el worker donde corre la máquina. Las vistas llegan tal cual de
-// Rust: ver `View` y `MemoryView` en crates/vitrine-wasm.
+// Rust: ver `View`, `MemoryView` y `DiskView` en crates/vitrine-wasm.
 
 export type ProcessState = 'running' | 'ready' | 'sleeping' | 'reading' | 'waiting' | 'finished';
 
@@ -27,7 +27,7 @@ export interface Call {
   program: string;
   name: string;
   arguments: string;
-  result: number | null | undefined;
+  result: string | null | undefined;
 }
 
 export interface View {
@@ -67,8 +67,34 @@ export interface MemoryView {
   totalFrames: number;
 }
 
+export type BlockKind = 'free' | 'superblock' | 'journal' | 'bitmap' | 'inodes' | 'data' | 'index';
+export type Touch = 'read' | 'written';
+
+export interface BlockView {
+  usage: BlockKind;
+  /** Su posición en `files`. */
+  file: number | null | undefined;
+  touch: Touch | null | undefined;
+  /** Lo nuevo está solo en la caché del disco. */
+  unsaved: boolean;
+}
+
+export interface FileView {
+  path: string;
+  isDirectory: boolean;
+  size: number;
+}
+
+export interface DiskView {
+  blocks: BlockView[];
+  files: FileView[];
+  lastFile: number | null | undefined;
+}
+
 export type Command =
   | { type: 'power-on' }
+  | { type: 'power-cut' }
+  | { type: 'size'; rows: number; columns: number }
   | { type: 'keys'; bytes: Uint8Array }
   | { type: 'pause' }
   | { type: 'resume' }
@@ -84,10 +110,13 @@ export type Report =
       type: 'state';
       view: View;
       paused: boolean;
+      /** Se ha cortado la corriente en este momento. */
+      isCut: boolean;
       /** Lo nuevo de la terminal; `restart` si hay que rehacerla desde cero. */
       output: Uint8Array;
       restart: boolean;
       memory?: MemoryView;
+      disk?: DiskView;
     }
   | { type: 'error'; message: string };
 

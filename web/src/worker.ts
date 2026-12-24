@@ -1,7 +1,7 @@
 // La máquina corre aquí, lejos de la página: aunque vaya a tope, la página no se congela.
 
 import { TICKS_PER_MILLISECOND, type Command, type Report } from './protocol';
-import type { MemoryView, View } from './protocol';
+import type { DiskView, MemoryView, View } from './protocol';
 import init, { Computer } from './wasm/vitrine_wasm';
 
 /** Trabajo seguido antes de atender mensajes. */
@@ -17,6 +17,11 @@ const scope = self as unknown as DedicatedWorkerGlobalScope;
 
 let computer: Computer | undefined;
 let paused = false;
+let isCut = false;
+let terminalSize = { rows: 24, columns: 80 };
+/** Con lo que se enciende. El disco es el que dejó la última vez. */
+let kernel: Uint8Array | undefined;
+let disk: Uint8Array | undefined;
 let speed = 1;
 let last = 0;
 /** Tiempo de la máquina que falta por dar. */
@@ -37,18 +42,29 @@ function fail(error: unknown): void {
   send({ type: 'error', message: error instanceof Error ? error.message : String(error) });
 }
 
+async function download(name: string): Promise<Uint8Array> {
+  const response = await fetch(new URL(import.meta.env.BASE_URL + name, scope.location.origin));
+  if (!response.ok) {
+    throw new Error(`${name}: ${String(response.status)}`);
+  }
+  return new Uint8Array(await response.arrayBuffer());
+}
+
 async function powerOn(): Promise<void> {
-  const [response] = await Promise.all([
-    fetch(new URL(`${import.meta.env.BASE_URL}kernel.elf`, scope.location.origin)),
+  if (computer !== undefined) {
+    disk = computer.diskAfterPowerCut();
+    computer.free();
+    computer = undefined;
+  }
+  [kernel, disk] = await Promise.all([
+    kernel ?? download('kernel.elf'),
+    disk ?? download('disk.img'),
     init(),
   ]);
-  if (!response.ok) {
-    throw new Error(`kernel.elf: ${String(response.status)}`);
-  }
-  const kernel = new Uint8Array(await response.arrayBuffer());
-  computer?.free();
-  computer = new Computer(kernel);
+  computer = new Computer(kernel, disk);
+  computer.setTerminalSize(terminalSize.rows, terminalSize.columns);
   paused = false;
+  isCut = false;
   owed = 0;
   printed = 0;
   restart = true;
@@ -71,12 +87,14 @@ function report(machine: Computer, everything: boolean): void {
     type: 'state',
     view,
     paused,
+    isCut,
     output: machine.printed(printed),
     restart,
   };
   if (everything || now - lastMemory >= MEMORY_INTERVAL_MS) {
     lastMemory = now;
     message.memory = machine.memory() as MemoryView;
+    message.disk = machine.disk() as DiskView;
   }
   printed = view.printed;
   restart = false;
@@ -115,6 +133,7 @@ function pauseAnd(action: (machine: Computer) => void): void {
     return;
   }
   paused = true;
+  isCut = false;
   clearTimeout(timer);
   action(computer);
   report(computer, true);
@@ -124,6 +143,16 @@ function handle(command: Command): void {
   switch (command.type) {
     case 'power-on':
       powerOn().catch(fail);
+      break;
+    case 'power-cut':
+      // Encender de nuevo es lo que se lleva el disco; hasta entonces aún se puede volver atrás.
+      pauseAnd(() => {
+        isCut = true;
+      });
+      break;
+    case 'size':
+      terminalSize = command;
+      computer?.setTerminalSize(command.rows, command.columns);
       break;
     case 'keys':
       if (!paused) {
@@ -136,6 +165,7 @@ function handle(command: Command): void {
       break;
     case 'resume':
       paused = false;
+      isCut = false;
       last = performance.now();
       tick();
       break;
