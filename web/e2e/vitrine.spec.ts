@@ -48,7 +48,7 @@ test('two programs share the processor in view', async ({ page }) => {
   await expect(rows(page).nth(2)).toHaveAttribute('aria-pressed', 'true');
   await rows(page).nth(0).click();
   await expect(rows(page).nth(0)).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#frames i[data-owner="selected"]')).toHaveCount(12);
+  await expect(page.locator('#frames i[data-owner="selected"]')).toHaveCount(16);
 });
 
 test('a program that breaks the rules leaves a mark', async ({ page }) => {
@@ -100,6 +100,87 @@ test('Ctrl+C ends the program in front', async ({ page }) => {
   await expect(page.locator('#screen')).toContainText('^C');
 });
 
+const screen = (page: Page) => page.locator('#screen');
+
+test('what is saved survives a power cut, and the rest does not', async ({ page }) => {
+  await powerOn(page);
+  await run(page, 'edit a.txt');
+  await expect(screen(page)).toContainText('New file');
+  await page.keyboard.type('se queda, año');
+  await page.keyboard.press('Control+s');
+  await expect(screen(page)).toContainText('Saved');
+  await expect(page.locator('#block-detail')).toContainText('/home/a.txt');
+  await page.keyboard.type(' y esto no');
+  await expect(screen(page)).toContainText('y esto no');
+  await page.getByRole('button', { name: 'Cortar la corriente' }).click();
+  await expect(page.locator('#power-note')).toContainText('Sin corriente');
+  await page.getByRole('button', { name: 'Volver a encender' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-power', 'on');
+  await expect(screen(page)).toContainText('Type help');
+  await run(page, 'cat a.txt');
+  await expect(page.locator('#screen-text')).toContainText('cat a.txt\nse queda, año/home $');
+});
+
+test('a power cut can be undone by going back', async ({ page }) => {
+  await powerOn(page);
+  await page.getByRole('button', { name: 'Cortar la corriente' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-power', 'cut');
+  await page.getByRole('button', { name: 'Llamada anterior' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-power', 'on');
+});
+
+test('snake fills the terminal and gives it back', async ({ page }) => {
+  await powerOn(page);
+  await page.getByRole('button', { name: 'snake', exact: true }).click();
+  await expect(page.locator('#screen-grid')).toContainText('score 0');
+  await expect(page.locator('#screen-text')).toBeHidden();
+  await expect(page.locator('#try')).toBeHidden();
+  const fits = await page
+    .locator('#screen')
+    .evaluate(
+      (box) => box.scrollHeight <= box.clientHeight + 1 && box.scrollWidth <= box.clientWidth,
+    );
+  expect(fits).toBe(true);
+  // Contra la pared de arriba, para que acabe sin comer.
+  await page.getByRole('button', { name: 'Arriba' }).click();
+  await expect(page.locator('#screen-grid')).toContainText('game over', { timeout: 15_000 });
+  await page.getByRole('button', { name: 'Ctrl+X' }).click();
+  await expect(page.locator('#screen-text')).toContainText('/home $ snake');
+  await expect(page.locator('#keys')).toBeHidden();
+});
+
+test('the editor follows the size of the terminal', async ({ page }) => {
+  await powerOn(page);
+  await run(page, 'edit machine.txt');
+  const bar = () =>
+    page
+      .locator('.screen-row')
+      .evaluateAll((rows) => [
+        rows.length,
+        rows.findIndex((row) => row.textContent.includes('machine.txt')),
+      ]);
+  await expect.poll(async () => (await bar())[1]).toBeGreaterThan(0);
+  const [before = 0] = await bar();
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await expect.poll(async () => (await bar())[0]).toBeGreaterThan(before);
+  await expect
+    .poll(async () => {
+      const [rows = 0, place] = await bar();
+      return place === rows - 2;
+    })
+    .toBe(true);
+});
+
+test('Tab completes names, and after Escape it leaves the terminal', async ({ page }) => {
+  await powerOn(page);
+  await page.keyboard.type('cat mach');
+  await page.keyboard.press('Tab');
+  await expect(screen(page)).toContainText('cat machine.txt');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#keyboard')).not.toBeFocused();
+});
+
 test('speaks English and remembers it', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'EN: read this in English' }).click();
@@ -108,13 +189,17 @@ test('speaks English and remembers it', async ({ page }) => {
   await expect(page).toHaveTitle('Vitrine, a computer from scratch');
 });
 
-test('says so when the kernel does not arrive', async ({ page }) => {
-  await page.route('**/kernel.elf', (route) => route.fulfill({ status: 404 }));
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Encender' }).click();
-  await expect(page.locator('#power-note')).toHaveText('kernel.elf: 404');
-  await expect(page.locator('#power')).toBeEnabled();
-});
+for (const file of ['kernel.elf', 'disk.img']) {
+  test(`says so when ${file} does not arrive, and can try again`, async ({ page }) => {
+    await page.route(`**/${file}`, (route) => route.fulfill({ status: 404 }));
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Encender' }).click();
+    await expect(page.locator('#power-note')).toHaveText(`${file}: 404`);
+    await page.unroute(`**/${file}`);
+    await page.locator('#power').click();
+    await expect(page.locator('#screen')).toContainText('Type help');
+  });
+}
 
 for (const colorScheme of ['dark', 'light'] as const) {
   test(`has no accessibility problems in ${colorScheme}`, async ({ page }) => {
@@ -125,6 +210,14 @@ for (const colorScheme of ['dark', 'light'] as const) {
     await page.getByRole('button', { name: 'crash' }).click();
     await expect(page.locator('.call[data-kind="fault"]')).toBeVisible();
     await pause(page);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.getByRole('button', { name: 'Seguir' }).click();
+    await expect(page.locator('#pause')).toHaveAttribute('data-paused', 'false');
+    await run(page, 'edit machine.txt');
+    await expect(page.locator('#screen-grid')).toContainText('Ctrl+S save');
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.getByRole('button', { name: 'Cortar la corriente' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-power', 'cut');
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   });
 }
