@@ -27,6 +27,7 @@ pub struct CodeView {
     pub line: Option<u32>,
     /// El paso en el que llegó a su primera línea.
     pub start: Option<u64>,
+    pub is_over: bool,
 }
 
 /// Desde ese paso, el programa está en esa línea.
@@ -40,6 +41,7 @@ pub(crate) struct Place {
 #[derive(Clone, Debug)]
 struct Program {
     process: u64,
+    name: String,
     /// El paso en el que se le vio por primera vez.
     seen: u64,
     start: Option<u64>,
@@ -121,6 +123,7 @@ impl Code {
             trim(&mut self.programs, MAX_PROGRAMS);
             self.programs.push(Program {
                 process: process.id,
+                name: process.name.as_str().to_owned(),
                 seen: machine.steps(),
                 start: None,
                 text: Text::read(machine, process.page_table),
@@ -130,21 +133,28 @@ impl Code {
         self.running = self.programs[index].text.is_some().then_some(index);
     }
 
-    /// Los programas vivos que están hechos en C, en ese paso.
+    /// Los programas hechos en C, en ese paso: los vivos y, si fue el último en llegar, el que ya ha
+    /// acabado. Los cortos no dan tiempo a verlos de otra manera.
     pub fn look(&self, processes: &[ProcessInfo], step: u64) -> Vec<CodeView> {
-        let alive = processes
-            .iter()
-            .filter(|process| process.state != ProcessState::Finished);
-        alive
-            .filter_map(|process| {
-                let known = |program: &&Program| program.process == process.id;
-                let program = self.programs.iter().rev().find(known)?;
+        let is_alive = |id: u64| {
+            let alive = |info: &ProcessInfo| info.id == id && info.state != ProcessState::Finished;
+            processes.iter().any(alive)
+        };
+        let known = || self.programs.iter().filter(|program| program.seen <= step);
+        let last = known().map(|program| program.process).max();
+        known()
+            .filter_map(|program| {
+                let is_over = !is_alive(program.process);
+                if is_over && last != Some(program.process) {
+                    return None;
+                }
                 Some(CodeView {
-                    process: process.id,
-                    program: process.name.as_str().to_owned(),
+                    process: program.process,
+                    program: program.name.clone(),
                     source: program.text.as_ref()?.source.clone(),
-                    line: self.place(process.id, step).map(|place| place.line),
+                    line: self.place(program.process, step).map(|place| place.line),
                     start: program.start,
+                    is_over,
                 })
             })
             .collect()

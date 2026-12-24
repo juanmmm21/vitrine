@@ -47,7 +47,9 @@ fn until_it_starts(computer: &mut Computer) -> CodeView {
 
 fn line(computer: &Computer, process: u64) -> Option<u32> {
     let code = computer.code();
-    code.iter().find(|code| code.process == process)?.line
+    code.iter()
+        .find(|code| code.process == process && !code.is_over)?
+        .line
 }
 
 #[test]
@@ -90,6 +92,30 @@ fn a_program_goes_line_by_line_and_back() {
         assert_eq!(line(&computer, code.process), Some(*expected));
         assert_eq!(computer.view().step, *step);
     }
+}
+
+#[test]
+fn a_short_program_can_still_be_seen_when_it_is_over() {
+    let mut computer = after(&["cc hello.c"]);
+    let before = computer.view().step;
+    run(&mut computer, "./hello", 400);
+    let code = computer.code();
+    let [hello] = &code[..] else {
+        panic!("{code:?}");
+    };
+    assert!(hello.is_over);
+    assert_eq!((hello.program.as_str(), hello.line), ("hello", Some(13)));
+    // Antes de que empezara no estaba, y al llegar a su principio aún no ha acabado.
+    let now = computer.view().step;
+    computer.go_to(before);
+    assert!(computer.code().is_empty());
+    computer.go_to(hello.start.unwrap());
+    assert!(!computer.code()[0].is_over);
+    computer.go_to(now);
+    assert_eq!(computer.code(), code);
+    // Y deja el sitio en cuanto llega otro, aunque no sea de C.
+    run(&mut computer, "echo hi", 100);
+    assert!(computer.code().is_empty());
 }
 
 #[test]

@@ -30,7 +30,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 [[package]]
 name = "disk"
 version = "0.1.0"
-source = "git+https://github.com/juanmmm21/rv64-userland#55e7095b39f484777554bcbb00dda65948bd73be"
+source = "git+https://github.com/juanmmm21/rv64-userland#4f212868c4e82a0402ce1a600b903ecc919853cd"
 dependencies = [
  "journaled-fs",
 ]
