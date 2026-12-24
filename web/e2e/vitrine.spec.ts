@@ -48,7 +48,7 @@ test('two programs share the processor in view', async ({ page }) => {
   await expect(rows(page).nth(2)).toHaveAttribute('aria-pressed', 'true');
   await rows(page).nth(0).click();
   await expect(rows(page).nth(0)).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#frames i[data-owner="selected"]')).toHaveCount(16);
+  await expect(page.locator('#frames i[data-owner="selected"]')).toHaveCount(17);
 });
 
 test('a program that breaks the rules leaves a mark', async ({ page }) => {
@@ -77,6 +77,14 @@ test('goes back in time and forward again', async ({ page }) => {
   await page.getByRole('button', { name: 'Llamada anterior' }).click();
   await page.getByRole('button', { name: 'Llamada anterior' }).click();
   await expect(page.locator('.call')).toHaveCount(calls - 1);
+});
+
+test('the page is no longer than the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await powerOn(page);
+  await expect(page.locator('.packet').first()).toBeVisible();
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  expect(height).toBe(900);
 });
 
 test('typing while paused says why nothing happens', async ({ page }) => {
@@ -169,6 +177,52 @@ test('the editor follows the size of the terminal', async ({ page }) => {
       return place === rows - 2;
     })
     .toBe(true);
+});
+
+/** Otro ordenador en el mismo cable, abierto desde el primero. */
+async function openAnother(page: Page): Promise<Page> {
+  const [other] = await Promise.all([
+    page.context().waitForEvent('page'),
+    page.getByRole('button', { name: 'Abrir otro ordenador' }).click(),
+  ]);
+  return other;
+}
+
+test('two windows talk to each other over the network', async ({ page }) => {
+  await powerOn(page);
+  await expect(page.locator('#address')).toHaveText('10.0.0.1');
+  const other = await openAnother(page);
+  // Se abre ya encendido.
+  await expect(other.locator('#address')).toHaveText('10.0.0.2');
+
+  await page.getByRole('button', { name: 'chat', exact: true }).click();
+  await expect(page.locator('#network-status')).toHaveText('chat: espera en el puerto 4000');
+  await expect(rows(page).nth(1).locator('.process-state')).toHaveText('espera a la red');
+  await other.locator('#keyboard').focus();
+  await run(other, 'chat 10.0.0.1');
+  await expect(other.locator('#network-status')).toHaveText('chat: habla con 10.0.0.1:4000');
+  await run(other, '¿estás ahí?');
+  await expect(screen(page)).toContainText('10.0.0.2: ¿estás ahí?');
+  await page.locator('#keyboard').focus();
+  await run(page, 'sí');
+  await expect(screen(other)).toContainText('10.0.0.1: sí');
+
+  // Lo mismo, visto en los dos cables.
+  const packet = (from: Page, isSent: boolean) =>
+    from.locator(`.packet[data-sent="${String(isSent)}"]`, { hasText: '¿estás ahí?' });
+  await expect(packet(other, true)).toBeVisible();
+  await expect(packet(page, false)).toBeVisible();
+  await expect(packet(page, false)).toHaveAttribute('title', /^10\.0\.0\.2:\d+ → 10\.0\.0\.1:4000/);
+
+  // En pausa no contesta, y al seguir recibe lo que se le había mandado.
+  await pause(page);
+  await run(other, 'mientras no miras');
+  await expect(screen(page)).not.toContainText('mientras no miras');
+  await page.getByRole('button', { name: 'Seguir' }).click();
+  await expect(screen(page)).toContainText('10.0.0.2: mientras no miras', { timeout: 15_000 });
+
+  await other.keyboard.press('Control+c');
+  await expect(screen(page)).toContainText('10.0.0.2 has left.');
 });
 
 test('Tab completes names, and after Escape it leaves the terminal', async ({ page }) => {
