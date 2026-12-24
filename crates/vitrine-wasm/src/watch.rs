@@ -113,7 +113,7 @@ impl Watch {
         if let Some(call) = self.calls.iter_mut().rev().find(waiting)
             && call.result_step.is_none()
         {
-            call.result = Some(calls::result(machine));
+            call.result = Some(calls::result(machine, call.number));
             call.result_step = Some(step);
         }
         match self.turns.last_mut() {
@@ -140,14 +140,14 @@ impl Watch {
         let Some(process) = processes.iter().find(|process| process.page_table == table) else {
             return;
         };
-        let (kind, name, arguments) = match exception {
-            Exception::EnvironmentCall(_) => {
-                let (name, arguments) = calls::describe(machine);
-                (CallKind::Call, name, arguments)
-            }
+        let (kind, (number, name, arguments)) = match exception {
+            Exception::EnvironmentCall(_) => (CallKind::Call, calls::describe(machine)),
             _ => {
                 let address = format!("{:#x}", exception.value());
-                (CallKind::Fault, fault_name(exception).to_owned(), address)
+                (
+                    CallKind::Fault,
+                    (0, fault_name(exception).to_owned(), address),
+                )
             }
         };
         trim(&mut self.calls, MAX_CALLS);
@@ -160,6 +160,7 @@ impl Watch {
             name,
             arguments,
             result: None,
+            number,
             result_step: None,
         });
     }

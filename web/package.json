@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "kernel": "../scripts/build-kernel.sh",
+    "system": "../scripts/build-system.sh",
     "wasm": "wasm-pack build ../crates/vitrine-wasm --target web --out-dir ../../web/src/wasm",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

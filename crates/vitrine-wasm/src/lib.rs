@@ -3,6 +3,7 @@
 
 mod calls;
 mod computer;
+mod disk;
 mod memory;
 mod watch;
 
@@ -11,6 +12,7 @@ use wasm_bindgen::prelude::*;
 
 pub use calls::{Call, CallKind};
 pub use computer::{Computer, ComputerError, Pace, Power, View};
+pub use disk::{BlockKind, BlockView, DiskView, FileView, Touch};
 pub use memory::{Frame, FrameUse, MemoryView, Region};
 pub use watch::{ProcessView, Turn};
 
@@ -19,10 +21,10 @@ pub struct JsComputer(Computer);
 
 #[wasm_bindgen(js_class = Computer)]
 impl JsComputer {
-    /// Enciende la máquina con ese núcleo.
+    /// Enciende la máquina con ese núcleo y ese disco.
     #[wasm_bindgen(constructor)]
-    pub fn new(kernel: &[u8]) -> Result<JsComputer, JsError> {
-        Ok(JsComputer(Computer::new(kernel)?))
+    pub fn new(kernel: &[u8], disk: Vec<u8>) -> Result<JsComputer, JsError> {
+        Ok(JsComputer(Computer::new(kernel, disk)?))
     }
 
     /// Avanza hasta `ticks` del reloj de la máquina sin pasar de `max_steps`. Dormida, el tiempo
@@ -44,6 +46,12 @@ impl JsComputer {
     #[wasm_bindgen(js_name = typeIn)]
     pub fn type_in(&mut self, bytes: &[u8]) {
         self.0.type_in(bytes);
+    }
+
+    /// Lo que mide la terminal, para los programas que la usan entera.
+    #[wasm_bindgen(js_name = setTerminalSize)]
+    pub fn set_terminal_size(&mut self, rows: u16, columns: u16) {
+        self.0.set_terminal_size(rows, columns);
     }
 
     pub fn step(&mut self) {
@@ -76,6 +84,16 @@ impl JsComputer {
 
     pub fn memory(&self) -> Result<JsValue, JsError> {
         to_js(&self.0.memory())
+    }
+
+    pub fn disk(&self) -> Result<JsValue, JsError> {
+        to_js(&self.0.disk())
+    }
+
+    /// Lo que queda en el disco si se corta la corriente ahora, para volver a encender con él.
+    #[wasm_bindgen(js_name = diskAfterPowerCut)]
+    pub fn disk_after_power_cut(&self) -> Vec<u8> {
+        self.0.disk_after_power_cut()
     }
 }
 

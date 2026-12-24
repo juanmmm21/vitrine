@@ -24,3 +24,6 @@ codegen-units = 1
 # Las pruebas encienden la máquina entera: sin optimizar se eternizan.
 [profile.dev.package.rv64-core]
 opt-level = 3
+
+[profile.dev.package.journaled-fs]
+opt-level = 3

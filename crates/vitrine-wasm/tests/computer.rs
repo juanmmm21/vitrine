@@ -1,16 +1,25 @@
-//! El ordenador entero, con el núcleo de verdad: hay que pasar antes `scripts/build-kernel.sh`.
+//! El ordenador entero, con el núcleo de verdad: hay que pasar antes `scripts/build-system.sh`.
 
 use std::path::PathBuf;
 
-use vitrine_wasm::{CallKind, Computer, FrameUse, Pace, Power, View};
+use vitrine_wasm::{BlockKind, CallKind, Computer, DiskView, FrameUse, Pace, Power, Touch, View};
 
 const STEPS: u64 = 1_000_000_000;
 const MILLISECOND: u64 = 10_000;
 
+fn published(name: &str) -> Result<Vec<u8>, String> {
+    let public = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../web/public");
+    let path = public.join(name);
+    std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))
+}
+
 fn boot() -> Result<Computer, String> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../web/public/kernel.elf");
-    let kernel = std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
-    let mut computer = Computer::new(&kernel).map_err(|error| error.to_string())?;
+    boot_with(published("disk.img")?)
+}
+
+fn boot_with(disk: Vec<u8>) -> Result<Computer, String> {
+    let kernel = published("kernel.elf")?;
+    let mut computer = Computer::new(&kernel, disk).map_err(|error| error.to_string())?;
     computer.advance(50 * MILLISECOND, STEPS);
     screen(&computer)
         .ends_with("$ ")
@@ -60,7 +69,7 @@ fn time_passes_at_the_pace_it_is_given() {
     type_and_wait(&mut computer, "count 2\r", 1500);
     assert!(screen(&computer).ends_with("count 2\ncount: 1\n"));
     type_and_wait(&mut computer, "", 600);
-    assert!(screen(&computer).ends_with("count: 2\n$ "));
+    assert!(screen(&computer).ends_with("count: 2\n/home $ "));
     // Ocupada, puede que no dé tiempo.
     computer.type_in(b"primes\r");
     assert_eq!(
@@ -103,14 +112,19 @@ fn system_calls_are_seen_with_what_they_say_and_answer() {
         .find(|call| call.program == "cat" && call.name == "write")
         .unwrap();
     assert_eq!(write.arguments, "\"cat: nope: no such file↵\"");
-    assert_eq!(write.result, Some(24));
+    assert_eq!(write.result.as_deref(), Some("24"));
+    let open = calls.iter().rfind(|call| call.name == "open").unwrap();
+    assert_eq!(open.arguments, "\"nope\"");
+    assert_eq!(open.result.as_deref(), Some("no such file"));
+    let spawn = calls.iter().find(|call| call.name == "spawn").unwrap();
+    assert_eq!(spawn.arguments, "\"/bin/cat\", \"nope\"");
     let exit = calls.iter().find(|call| call.name == "exit").unwrap();
-    assert_eq!((exit.arguments.as_str(), exit.result), ("1", None));
+    assert_eq!((exit.arguments.as_str(), &exit.result), ("1", &None));
     // La terminal sigue esperando una tecla.
     let last = calls.last().unwrap();
-    assert_eq!((last.name.as_str(), last.result), ("read", None));
+    assert_eq!((last.name.as_str(), &last.result), ("read", &None));
     let wait = calls.iter().rfind(|call| call.name == "wait").unwrap();
-    assert_eq!(wait.result, Some(1));
+    assert_eq!(wait.result.as_deref(), Some("1"));
 }
 
 #[test]
@@ -228,7 +242,7 @@ fn going_back_and_typing_something_else_changes_history() {
     let before = computer.view();
     type_and_wait(&mut computer, "crash\r", 50);
     computer.go_to(before.step);
-    assert!(screen(&computer).ends_with("see what you can do.\n$ "));
+    assert!(screen(&computer).ends_with("see what you can do.\n/home $ "));
     assert!(
         computer
             .view()
@@ -245,5 +259,140 @@ fn going_back_and_typing_something_else_changes_history() {
 
 #[test]
 fn a_file_that_is_not_the_kernel_is_an_error() {
-    assert!(Computer::new(b"nothing").is_err());
+    assert!(Computer::new(b"nothing", Vec::new()).is_err());
+}
+
+fn blocks_of(disk: &DiskView, path: &str) -> usize {
+    let file = disk.files.iter().position(|file| file.path == path);
+    let blocks = disk.blocks.iter();
+    blocks
+        .filter(|block| file.is_some() && block.file == file)
+        .count()
+}
+
+#[test]
+fn every_block_of_the_disk_has_an_owner_or_is_free() {
+    let mut computer = boot().unwrap();
+    let disk = computer.disk();
+    assert_eq!(disk.blocks.len(), 512);
+    let programs: Vec<&str> = disk
+        .files
+        .iter()
+        .filter_map(|file| file.path.strip_prefix("/bin/"))
+        .collect();
+    assert_eq!(programs, disk::PROGRAMS);
+    let edit = disk.files.iter().find(|file| file.path == "/bin/edit");
+    let blocks = edit.unwrap().size.div_ceil(4096) as usize;
+    assert!((blocks..=blocks + 1).contains(&blocks_of(&disk, "/bin/edit")));
+    assert_eq!(disk.blocks[0].usage, BlockKind::Superblock);
+    assert_eq!(disk.blocks.last().unwrap().usage, BlockKind::Free);
+    assert_eq!(disk.files[disk.last_file.unwrap()].path, "/bin/shell");
+
+    type_and_wait(&mut computer, "cat welcome.txt\r", 50);
+    let disk = computer.disk();
+    assert_eq!(
+        disk.files[disk.last_file.unwrap()].path,
+        "/home/welcome.txt"
+    );
+    let touch = |disk: &DiskView, wanted: Touch| {
+        let blocks = disk.blocks.iter();
+        blocks.filter(|block| block.touch == Some(wanted)).count()
+    };
+    assert!(touch(&disk, Touch::Read) > 1);
+    type_and_wait(&mut computer, "echo hi > a\r", 50);
+    let disk = computer.disk();
+    assert_eq!(blocks_of(&disk, "/home/a"), 1);
+    assert!(touch(&disk, Touch::Written) > 3);
+    // Quieto, a los 300 ms ya no queda nada reciente.
+    computer.advance(400 * MILLISECOND, STEPS);
+    assert_eq!(touch(&computer.disk(), Touch::Written), 0);
+    // Lo último puede seguir en la caché del disco, porque el diario ya lo tiene.
+    assert!(computer.disk().blocks.iter().any(|block| block.unsaved));
+    let mut after = boot_with(computer.disk_after_power_cut()).unwrap();
+    assert!(screen(&after).contains("disk: recovered"));
+    type_and_wait(&mut after, "cat a\r", 50);
+    assert!(screen(&after).ends_with("cat a\nhi\n/home $ "));
+}
+
+#[test]
+fn a_power_cut_takes_only_what_was_not_saved() {
+    let mut computer = boot().unwrap();
+    type_and_wait(&mut computer, "echo old > a\r", 50);
+    let start = computer.view().step;
+    type_and_wait(&mut computer, "echo new > b\r", 50);
+    type_and_wait(&mut computer, "mv b a\r", 50);
+    let end = computer.view().step;
+    // Se vuelve a cualquier momento del cambio y se corta ahí.
+    let mut unsaved = 0;
+    let mut recovered = 0;
+    let mut texts = std::collections::BTreeSet::new();
+    for part in 0..150 {
+        computer.go_to(start + (end - start) * part / 150);
+        let disk = computer.disk();
+        unsaved += usize::from(disk.blocks.iter().any(|block| block.unsaved));
+        let mut after = boot_with(computer.disk_after_power_cut()).unwrap();
+        recovered += usize::from(screen(&after).contains("disk: recovered"));
+        type_and_wait(&mut after, "cat a\r", 50);
+        let screen = screen(&after);
+        let text = screen.split("cat a\n").nth(1).unwrap();
+        texts.insert(text.trim_end_matches("/home $ ").to_owned());
+    }
+    assert!(unsaved > 0 && recovered > 0, "{unsaved} {recovered}");
+    assert_eq!(Vec::from_iter(texts), ["new\n", "old\n"]);
+}
+
+#[test]
+fn a_full_screen_program_is_told_the_size_of_the_terminal() {
+    // El editor pone el nombre en la penúltima fila.
+    let bar = |row: u16| format!("\x1b[{row};1H\x1b[7m machine.txt");
+    let mut computer = boot().unwrap();
+    computer.set_terminal_size(19, 47);
+    let start = computer.view().step;
+    type_and_wait(&mut computer, "edit machine.txt\r", 100);
+    assert!(
+        screen(&computer).contains(&bar(18)),
+        "{:?}",
+        screen(&computer)
+    );
+    let end = computer.view().step;
+    let drawn = screen(&computer);
+    computer.go_to(start);
+    computer.go_to(end);
+    assert_eq!(screen(&computer), drawn);
+
+    // Se sigue desde cada llamada, también desde la que espera la respuesta.
+    computer.set_terminal_size(30, 60);
+    let (mut told_before, mut told_now) = (0, 0);
+    while computer.view().step > start {
+        computer.previous_event();
+        if screen(&computer).contains("\x1b[7m") {
+            continue;
+        }
+        let mut other = computer.clone();
+        other.advance(300 * MILLISECOND, STEPS);
+        // Si ya había leído la respuesta, le vale. Sin ninguna supondría 24 filas.
+        let screen = screen(&other);
+        told_before += usize::from(screen.contains(&bar(18)));
+        told_now += usize::from(screen.contains(&bar(29)));
+        assert!(!screen.contains(&bar(23)), "{screen:?}");
+    }
+    assert!(told_before > 0 && told_now > 0, "{told_before} {told_now}");
+}
+
+#[test]
+fn the_size_is_told_even_if_the_question_comes_in_pieces() {
+    let mut computer = boot().unwrap();
+    computer.set_terminal_size(19, 47);
+    type_and_wait(&mut computer, "edit machine.txt\r", 100);
+    while screen(&computer).contains("\x1b[") {
+        computer.previous_event();
+    }
+    for _ in 0..1_000_000 {
+        computer.advance(MILLISECOND, 1);
+        // El cursor vuelve cuando ha terminado de pintar.
+        if computer.printed(0).ends_with(b"\x1b[?25h") {
+            break;
+        }
+    }
+    assert!(screen(&computer).contains("\x1b[18;1H\x1b[7m machine.txt"));
 }

@@ -1,7 +1,7 @@
 //! Lo que los programas piden al núcleo, visto desde la máquina: el número y los argumentos están
 //! en los registros en el momento del `ecall`, y el resultado cuando el programa sigue.
 
-use abi::{MAX_ARGUMENTS, call};
+use abi::{MAX_ARGUMENTS, MAX_PATH, call};
 use rv64_core::mmu::{PAGE_SIZE, pte};
 use rv64_core::{Machine, mapped_pages};
 use serde::Serialize;
@@ -32,38 +32,71 @@ pub struct Call {
     pub name: String,
     pub arguments: String,
     /// Aún no lo hay si el programa sigue esperando.
-    pub result: Option<i64>,
+    pub result: Option<String>,
+    #[serde(skip)]
+    pub(crate) number: usize,
     #[serde(skip)]
     pub(crate) result_step: Option<u64>,
 }
 
-/// Lee los registros de un programa que acaba de hacer `ecall`. Devuelve nombre y argumentos.
-pub(crate) fn describe(machine: &Machine) -> (String, String) {
+/// Lee los registros de un programa que acaba de hacer `ecall`. Devuelve el número de la llamada,
+/// su nombre y los argumentos.
+pub(crate) fn describe(machine: &Machine) -> (usize, String, String) {
     let argument = |index: usize| machine.hart.register(A0 + index);
     let number = machine.hart.register(A7) as usize;
     let name = number
         .checked_sub(1)
         .and_then(|index| call::NAMES.get(index))
         .map_or_else(|| format!("#{number}"), |name| (*name).to_owned());
+    let text =
+        |index: usize, limit: u64| quoted(machine, argument(index), argument(index + 1).min(limit));
+    let path = |index: usize| text(index, MAX_PATH as u64);
+    let first = argument(0);
     let arguments = match number {
-        call::EXIT | call::WAIT | call::KILL | call::FILE_INFO | call::PROCESS_INFO => {
-            argument(0).to_string()
+        call::EXIT | call::WAIT | call::KILL | call::PROCESS_INFO | call::KEEP_CONTROL_C => {
+            first.to_string()
         }
-        call::SLEEP => format!("{} ms", argument(0)),
-        call::WRITE => quoted(machine, argument(0), argument(1)),
-        call::READ => String::new(),
+        call::SLEEP => format!("{first} ms"),
+        call::WRITE => text(0, u64::MAX),
+        call::READ if argument(2) != u64::MAX => format!("{} ms", argument(2)),
         call::SPAWN => {
-            let text = quoted(machine, argument(1), argument(2).min(MAX_ARGUMENTS as u64));
-            format!("{}, {text}", argument(0))
+            let mut arguments = path(0);
+            if argument(3) != 0 {
+                arguments += &format!(", {}", text(2, MAX_ARGUMENTS as u64));
+            }
+            if argument(5) != 0 {
+                arguments += &format!(", > {}", file(argument(5)));
+            }
+            arguments
         }
-        call::FILE_READ => format!("{}, {}", argument(0), argument(1)),
+        call::OPEN | call::CREATE | call::REMOVE | call::SET_DIRECTORY => path(0),
+        call::RENAME => format!("{}, {}", path(0), path(2)),
+        call::FILE_INFO => file(first),
+        call::FILE_READ => format!("{}, {}, {}", file(first), argument(1), argument(3)),
+        call::FILE_WRITE => {
+            format!("{}, {}, {}", file(first), argument(1), text(2, u64::MAX))
+        }
+        call::RESIZE | call::ENTRY => format!("{}, {}", file(first), argument(1)),
         _ => String::new(),
     };
-    (name, arguments)
+    (number, name, arguments)
 }
 
-pub(crate) fn result(machine: &Machine) -> i64 {
-    machine.hart.register(A0) as i64
+/// Lo que contesta el núcleo a esa llamada.
+pub(crate) fn result(machine: &Machine, number: usize) -> String {
+    let value = machine.hart.register(A0);
+    // El programa es de 64 bits, y esto puede no serlo.
+    let code = value.wrapping_neg();
+    match usize::try_from(code).map(|code| abi::decode(code.wrapping_neg())) {
+        Ok(Err(error)) => error.to_string(),
+        _ if matches!(number, call::OPEN | call::CREATE) => file(value),
+        _ => value.to_string(),
+    }
+}
+
+/// El número de un fichero lleva arriba cuántas veces se ha usado su sitio: aquí sobra.
+fn file(number: u64) -> String {
+    format!("#{}", number as u32)
 }
 
 /// El texto que hay en la memoria del programa, entre comillas y sin saltos de línea.

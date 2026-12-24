@@ -36,6 +36,7 @@ START_HERE.md
 /target/
 /web/src/wasm/
 /web/public/kernel.elf
+/web/public/disk.img
 /web/dist-site/
 /web/test-results/
 /web/playwright-report/

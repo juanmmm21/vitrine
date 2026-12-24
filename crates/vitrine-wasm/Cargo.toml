@@ -13,13 +13,18 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-# El núcleo que se enciende sale del mismo commit que este crate: ver scripts/build-kernel.sh.
+# El núcleo que se enciende sale del mismo commit que este crate: ver scripts/build-system.sh.
 abi = { git = "https://github.com/juanmmm21/rv64-kernel" }
+journaled-fs = { git = "https://github.com/juanmmm21/journaled-filesystem", features = ["std"] }
 rv64-core = { git = "https://github.com/juanmmm21/rv64-machine" }
 serde = { version = "1", features = ["derive"] }
 serde-wasm-bindgen = "0.6"
 thiserror = "2"
 wasm-bindgen = "0.2"
+
+[dev-dependencies]
+# El disco también sale de su mismo commit.
+disk = { git = "https://github.com/juanmmm21/rv64-userland" }
 
 [lints]
 workspace = true

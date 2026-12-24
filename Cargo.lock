@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "abi"
 version = "0.1.0"
-source = "git+https://github.com/juanmmm21/rv64-kernel#6031f8428541531750efe6a681fe244bea58709c"
+source = "git+https://github.com/juanmmm21/rv64-kernel#b24a36e7d46cef61662920897515cc8b98fcde2e"
 
 [[package]]
 name = "bumpalo"
@@ -18,6 +18,14 @@ name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
+
+[[package]]
+name = "disk"
+version = "0.1.0"
+source = "git+https://github.com/juanmmm21/rv64-userland#c4b23e94a4e111e6d7a47b5ff37b536b9f45a0c1"
+dependencies = [
+ "journaled-fs",
+]
 
 [[package]]
 name = "futures-core"
@@ -42,6 +50,11 @@ dependencies = [
  "pin-project-lite",
  "slab",
 ]
+
+[[package]]
+name = "journaled-fs"
+version = "0.1.0"
+source = "git+https://github.com/juanmmm21/journaled-filesystem#a7d2015a4fe746a021fa57509acccab1ee31f6ea"
 
 [[package]]
 name = "js-sys"
@@ -87,7 +100,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 [[package]]
 name = "rv64-core"
 version = "0.1.0"
-source = "git+https://github.com/juanmmm21/rv64-machine#8ed2c0f1f03c146c76de4b0ab60a60ca3b188afa"
+source = "git+https://github.com/juanmmm21/rv64-machine#5c70b28bdd015a16bba70f6d44c5268626b01ff9"
 dependencies = [
  "thiserror",
 ]
@@ -181,6 +194,8 @@ name = "vitrine-wasm"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "disk",
+ "journaled-fs",
  "rv64-core",
  "serde",
  "serde-wasm-bindgen",

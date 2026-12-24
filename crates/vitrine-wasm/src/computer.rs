@@ -2,20 +2,25 @@
 
 use rv64_core::elf::{ElfError, ElfImage};
 use rv64_core::machine::MachineError;
-use rv64_core::{Event, Machine, PowerOff, Privilege, Stop, Timeline};
+use rv64_core::{Disk, Event, Machine, PowerOff, Privilege, Stop, Timeline};
 use serde::Serialize;
 use thiserror::Error;
 
 use crate::calls::Call;
+use crate::disk::{self, DiskView};
 use crate::memory::{self, MemoryView};
 use crate::watch::{ProcessView, Turn, Watch};
 
 const RAM: usize = 128 << 20;
+/// Un disco puede llegar sin los ceros del final.
+const DISK: usize = 2 << 20;
 /// Lo que abarca la tira del procesador: 300 ms de la máquina.
 const WINDOW_TICKS: u64 = 3_000_000;
 const VISIBLE_CALLS: usize = 60;
 /// Tope para buscar la siguiente llamada: un programa puede no hacer ninguna.
 const MAX_SEARCH: u64 = 20_000_000;
+/// Con esto pregunta un programa dónde está el cursor.
+const CURSOR_QUESTION: &[u8] = b"\x1b[6n";
 
 #[derive(Debug, Error)]
 pub enum ComputerError {
@@ -70,10 +75,13 @@ pub struct Computer {
     timeline: Timeline,
     watch: Watch,
     kernel_end: u64,
+    /// Filas y columnas de la terminal.
+    terminal_size: (u16, u16),
 }
 
 impl Computer {
-    pub fn new(kernel: &[u8]) -> Result<Computer, ComputerError> {
+    /// La máquina encendida, con ese núcleo y ese disco.
+    pub fn new(kernel: &[u8], mut disk: Vec<u8>) -> Result<Computer, ComputerError> {
         let image = ElfImage::parse(kernel)?;
         let symbol = |name: &'static str| {
             image
@@ -84,10 +92,13 @@ impl Computer {
         let kernel_end = symbol("__kernel_end")?;
         let mut machine = Machine::new(RAM);
         machine.load(&image)?;
+        disk.resize(disk.len().max(DISK), 0);
+        machine.bus.insert_disk(Disk::new(disk));
         Ok(Computer {
             timeline: Timeline::new(machine),
             watch,
             kernel_end,
+            terminal_size: (24, 80),
         })
     }
 
@@ -112,6 +123,11 @@ impl Computer {
     pub fn type_in(&mut self, bytes: &[u8]) {
         self.branch();
         self.timeline.type_in(bytes);
+    }
+
+    /// Lo que mide la terminal desde ahora. El programa que la use entera lo pregunta al empezar.
+    pub fn set_terminal_size(&mut self, rows: u16, columns: u16) {
+        self.terminal_size = (rows, columns);
     }
 
     /// Avanza `ticks` del reloj de la máquina, o hasta gastar `max_steps`.
@@ -229,6 +245,18 @@ impl Computer {
         )
     }
 
+    pub fn disk(&self) -> DiskView {
+        let since = self.time().saturating_sub(WINDOW_TICKS);
+        let disk = self.machine().bus.disk();
+        disk.map_or_else(DiskView::default, |disk| disk::look(disk, since))
+    }
+
+    /// Lo que quedaría en el disco si se cortara la corriente ahora mismo.
+    pub fn disk_after_power_cut(&self) -> Vec<u8> {
+        let disk = self.machine().bus.disk();
+        disk.map_or_else(Vec::new, Disk::after_power_cut)
+    }
+
     /// El reloj de la máquina, en tics.
     pub fn time(&self) -> u64 {
         self.machine().bus.clint.mtime
@@ -236,10 +264,31 @@ impl Computer {
 
     fn run(&mut self, budget: u64) -> Stop {
         let watch = &mut self.watch;
-        self.timeline
+        let before = self.timeline.printed().len();
+        let stop = self
+            .timeline
             .run(budget, |machine: &Machine, event: Event| {
                 watch.observe(machine, event)
-            })
+            });
+        // La pregunta puede haber empezado en la vuelta anterior.
+        let start = before.saturating_sub(CURSOR_QUESTION.len() - 1);
+        let mut new = self.timeline.printed()[start..].windows(CURSOR_QUESTION.len());
+        if new.any(|text| text == CURSOR_QUESTION) {
+            self.answer_cursor();
+            // Aunque se hubiera dormido, ya tiene qué hacer.
+            if stop == Stop::Waiting {
+                return Stop::Budget;
+            }
+        }
+        stop
+    }
+
+    /// Los programas mandan antes el cursor al final, así que está en la última esquina. Se
+    /// contesta aquí y no en la página: es una entrada más, y al volver atrás se repite igual.
+    fn answer_cursor(&mut self) {
+        let (rows, columns) = self.terminal_size;
+        let answer = format!("\x1b[{rows};{columns}R");
+        self.timeline.type_in(answer.as_bytes());
     }
 
     /// Si la máquina duerme, adelanta el reloj hasta que algo la despierte.
@@ -260,6 +309,10 @@ impl Computer {
     fn branch(&mut self) {
         if self.machine().steps() < self.timeline.end() {
             self.watch.forget_after(self.timeline.machine());
+            // Entre la pregunta y la respuesta: la que había se olvida con el resto.
+            if self.timeline.printed().ends_with(CURSOR_QUESTION) {
+                self.answer_cursor();
+            }
         }
     }
 }

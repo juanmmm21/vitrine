@@ -37,8 +37,8 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      - name: Build the kernel
-        run: scripts/build-kernel.sh
+      - name: Build the kernel and the disk
+        run: scripts/build-system.sh
 
       - name: Check Rust
         run: |
