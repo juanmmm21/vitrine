@@ -2,7 +2,7 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  // En mrtz.app la web vivirá bajo su propia ruta; en local y en los tests, en la raíz.
+  // En mrtz.app la web vive bajo su propia ruta; en local y en los tests, en la raíz.
   base: process.env.VITRINE_BASE ?? '/',
   build: { target: 'es2022' },
   worker: { format: 'es' },
