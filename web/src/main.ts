@@ -7,6 +7,7 @@ import '@fontsource/instrument-serif/latin-400-italic.css';
 import './styles.css';
 
 import { Calls } from './calls';
+import { Code, chooseCode } from './code';
 import { DiskMap } from './disk';
 import { find, setAttribute, setText } from './dom';
 import { chooseProcess, hex, seconds } from './format';
@@ -15,7 +16,15 @@ import { Memory } from './memory';
 import { Network } from './network';
 import { saveLanguage, storedLanguage, toggleTheme } from './preferences';
 import { Processes } from './processes';
-import type { Command, DiskView, MemoryView, NetworkView, Report, View } from './protocol';
+import type {
+  CodeView,
+  Command,
+  DiskView,
+  MemoryView,
+  NetworkView,
+  Report,
+  View,
+} from './protocol';
 import { Terminal } from './terminal';
 import { TEXTS, type Texts } from './text';
 
@@ -33,6 +42,9 @@ let view: View | undefined;
 let memoryView: MemoryView | undefined;
 let diskView: DiskView | undefined;
 let networkView: NetworkView | undefined;
+let codes: CodeView[] = [];
+/** El que se está enseñando, y el que se enseñó cuando aún corría. */
+let shownCode: CodeView | undefined;
 let paused = false;
 let isCut = false;
 let chosen: number | undefined;
@@ -90,6 +102,10 @@ const network = new Network(
   find('#network-status', HTMLElement),
   find('#packets', HTMLElement),
 );
+const code = new Code(find('#code-note', HTMLElement), find('#code', HTMLElement));
+const codePanel = find('#code-panel', HTMLElement);
+const networkPanel = find('#network-panel', HTMLElement);
+const codeStart = find('#code-start', HTMLButtonElement);
 const calls = new Calls(find('#calls', HTMLElement));
 
 function focusTerminal(): void {
@@ -147,6 +163,7 @@ function render(): void {
   if (networkView !== undefined) {
     network.show(networkView, names, texts, language);
   }
+  showCode(view, selected);
   calls.show(view.calls, selected, texts, language);
 
   if (state !== 'on') {
@@ -171,6 +188,19 @@ function render(): void {
   setText(mode, `${running ?? texts.mode[view.mode]} · ${hex(view.pc)}`);
 }
 
+/** Ocupa el sitio de la red: un programa en C no la usa. */
+function showCode({ step }: View, selected: number): void {
+  const isChosen = chosen !== undefined && chosen === selected;
+  shownCode = chooseCode(codes, selected, isChosen);
+  codePanel.hidden = shownCode === undefined;
+  networkPanel.hidden = shownCode !== undefined;
+  if (shownCode !== undefined) {
+    const { start } = shownCode;
+    code.show(shownCode, texts);
+    codeStart.disabled = start === null || start === undefined || start === step;
+  }
+}
+
 worker.addEventListener('message', (event: MessageEvent<Report>) => {
   const report = event.data;
   if (report.type === 'error') {
@@ -186,6 +216,7 @@ worker.addEventListener('message', (event: MessageEvent<Report>) => {
   memoryView = report.memory ?? memoryView;
   diskView = report.disk ?? diskView;
   networkView = report.network ?? networkView;
+  codes = report.code;
   terminal.show(report.output, report.restart);
   render();
   if (first) {
@@ -204,6 +235,7 @@ worker.addEventListener('error', (event) => {
 power.addEventListener('click', () => {
   power.disabled = true;
   chosen = undefined;
+  shownCode = undefined;
   document.body.dataset.power = 'starting';
   powerNote.textContent = texts.starting;
   send({ type: 'power-on' });
@@ -222,9 +254,24 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-command
   });
 }
 
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-line]')) {
+  button.addEventListener('click', () => {
+    if (shownCode !== undefined) {
+      send({ type: button.dataset.line as 'next-line', process: shownCode.process });
+    }
+  });
+}
+
+codeStart.addEventListener('click', () => {
+  const start = shownCode?.start;
+  if (start !== null && start !== undefined) {
+    send({ type: 'go-to', step: start });
+  }
+});
+
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-type]')) {
   button.addEventListener('click', () => {
-    terminal.type(`${button.dataset.type ?? ''}\r`);
+    terminal.type(`${button.dataset.type ?? ''}\n`.replaceAll('\n', '\r'));
     focusTerminal();
   });
 }

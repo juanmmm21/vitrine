@@ -1,5 +1,5 @@
 // Lo que se dicen la página y el worker donde corre la máquina. Las vistas llegan tal cual de
-// Rust: ver `View`, `MemoryView`, `DiskView` y `NetworkView` en crates/vitrine-wasm.
+// Rust: ver `View`, `MemoryView`, `DiskView`, `NetworkView` y `CodeView` en crates/vitrine-wasm.
 
 export type ProcessState =
   'running' | 'ready' | 'sleeping' | 'reading' | 'waiting' | 'finished' | 'network';
@@ -134,6 +134,18 @@ export interface NetworkView {
   packets: Packet[];
 }
 
+export interface CodeView {
+  process: number;
+  program: string;
+  source: string;
+  /** La que se ejecuta, desde la 1. Nada hasta que llega a `main`. */
+  line: number | null | undefined;
+  /** El paso en el que llegó a su primera línea. */
+  start: number | null | undefined;
+  /** Ya ha acabado: la línea es la última por la que pasó. */
+  isOver: boolean;
+}
+
 export type Command =
   | { type: 'power-on' }
   | { type: 'power-cut' }
@@ -146,6 +158,8 @@ export type Command =
   | { type: 'next-event' }
   | { type: 'previous-event' }
   | { type: 'go-to'; step: number }
+  | { type: 'next-line'; process: number }
+  | { type: 'previous-line'; process: number }
   | { type: 'speed'; factor: number };
 
 export type Report =
@@ -158,6 +172,8 @@ export type Report =
       /** Lo nuevo de la terminal; `restart` si hay que rehacerla desde cero. */
       output: Uint8Array;
       restart: boolean;
+      /** De todos los programas en marcha que están hechos en C. */
+      code: CodeView[];
       memory?: MemoryView;
       disk?: DiskView;
       network?: NetworkView;

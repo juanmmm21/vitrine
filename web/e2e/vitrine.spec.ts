@@ -48,7 +48,7 @@ test('two programs share the processor in view', async ({ page }) => {
   await expect(rows(page).nth(2)).toHaveAttribute('aria-pressed', 'true');
   await rows(page).nth(0).click();
   await expect(rows(page).nth(0)).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#frames i[data-owner="selected"]')).toHaveCount(17);
+  await expect(page.locator('#frames i[data-owner="selected"]')).toHaveCount(29);
 });
 
 test('a program that breaks the rules leaves a mark', async ({ page }) => {
@@ -225,6 +225,64 @@ test('two windows talk to each other over the network', async ({ page }) => {
   await expect(screen(page)).toContainText('10.0.0.2 has left.');
 });
 
+const current = (page: Page) => page.locator('#code [aria-current="step"]');
+
+test('a C program is compiled and followed line by line', async ({ page }) => {
+  await powerOn(page);
+  await run(page, 'cc hello.c');
+  await expect(screen(page)).toContainText('Run it with ./hello');
+  await expect(page.locator('#code-panel')).toBeHidden();
+  await run(page, './hello');
+  await expect(screen(page)).toContainText('5 squared is 25');
+  // Ha acabado, pero su código sigue ahí para volver a verlo.
+  await expect(page.locator('#code-note')).toHaveText('hello · ha terminado');
+  await expect(page.locator('#network-panel')).toBeHidden();
+  await page.getByRole('button', { name: 'Desde el principio' }).click();
+  await expect(current(page)).toHaveText('int main(void) {');
+  await expect(screen(page)).not.toContainText('Hello from C!');
+  const next = page.getByRole('button', { name: 'Línea →' });
+  await next.click();
+  await expect(current(page)).toContainText('Hello from C!');
+  await next.click();
+  await expect(current(page)).toContainText('for (int i = 1');
+  await expect(screen(page)).toContainText('Hello from C!');
+  await next.click();
+  await next.click();
+  await expect(page.locator('#code-note')).toHaveText('hello · línea 3');
+  await page.getByRole('button', { name: '← Línea' }).click();
+  await expect(current(page)).toContainText('square(i)');
+
+  await page.getByRole('button', { name: 'Seguir' }).click();
+  await expect(page.locator('#code-note')).toHaveText('hello · ha terminado');
+  await rows(page).nth(0).click();
+  await expect(page.locator('#code-panel')).toBeHidden();
+  await expect(page.locator('#network-panel')).toBeVisible();
+});
+
+test('the code follows the line that is running', async ({ page }) => {
+  await powerOn(page);
+  await page.getByRole('button', { name: 'life.c' }).click();
+  await expect(screen(page)).toContainText('round 3');
+  await expect(current(page)).toContainText('usleep');
+  await expect(current(page)).toBeInViewport();
+  // Está al final del fichero: la lista ha tenido que moverse.
+  const isSeen = await current(page).evaluate((line) => {
+    const box = line.parentElement?.getBoundingClientRect();
+    const own = line.getBoundingClientRect();
+    return box !== undefined && own.top >= box.top && own.bottom <= box.bottom;
+  });
+  expect(isSeen).toBe(true);
+  await page.keyboard.press('Control+c');
+  await expect(rows(page)).toHaveCount(1);
+});
+
+test('a mistake in C is pointed at', async ({ page }) => {
+  await powerOn(page);
+  await run(page, 'echo int main(void) { return x; } > a.c');
+  await run(page, 'cc a.c');
+  await expect(screen(page)).toContainText("cc: a.c:1:25: there is nothing called 'x'");
+});
+
 test('Tab completes names, and after Escape it leaves the terminal', async ({ page }) => {
   await powerOn(page);
   await page.keyboard.type('cat mach');
@@ -267,6 +325,11 @@ for (const colorScheme of ['dark', 'light'] as const) {
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await page.getByRole('button', { name: 'Seguir' }).click();
     await expect(page.locator('#pause')).toHaveAttribute('data-paused', 'false');
+    await page.getByRole('button', { name: 'life.c' }).click();
+    await expect(current(page)).toBeVisible();
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.keyboard.press('Control+c');
+    await expect(rows(page)).toHaveCount(1);
     await run(page, 'edit machine.txt');
     await expect(page.locator('#screen-grid')).toContainText('Ctrl+S save');
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
@@ -288,5 +351,9 @@ test.describe('on a phone', () => {
     expect(width).toBe(390);
     const transport = await page.locator('.transport').boundingBox();
     expect(transport?.height).toBeLessThan(110);
+    await page.getByRole('button', { name: 'Ctrl+C' }).tap();
+    await page.getByRole('button', { name: 'life.c' }).tap();
+    await expect(current(page)).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   });
 });

@@ -87,7 +87,7 @@
               <button type="button" class="chip" data-type="snake">snake</button>
               <button type="button" class="chip" data-type="chat">chat</button>
               <button type="button" class="chip" data-type="primes 2000000 &">primes &amp;</button>
-              <button type="button" class="chip" data-type="count">count</button>
+              <button type="button" class="chip" data-type="cc life.c&#10;./life">life.c</button>
               <button type="button" class="chip" data-type="crash">crash</button>
               <button type="button" class="chip" data-control="c">Ctrl+C</button>
             </div>
@@ -140,7 +140,26 @@
             <p class="note detail" id="frame-detail"></p>
           </section>
 
-          <section class="panel network" aria-labelledby="network-title">
+          <section class="panel code-panel" id="code-panel" aria-labelledby="code-title" hidden>
+            <div class="panel-head">
+              <h2 class="label" id="code-title" data-t="code">Código</h2>
+              <p class="note" id="code-note"></p>
+            </div>
+            <ol class="code" id="code" tabindex="0" aria-labelledby="code-title"></ol>
+            <div class="code-steps">
+              <button type="button" class="chip" id="code-start" data-t="codeStart">
+                Desde el principio
+              </button>
+              <button type="button" class="chip" data-line="previous-line" data-t="previousLine">
+                ← Línea
+              </button>
+              <button type="button" class="chip" data-line="next-line" data-t="nextLine">
+                Línea →
+              </button>
+            </div>
+          </section>
+
+          <section class="panel network" id="network-panel" aria-labelledby="network-title">
             <div class="panel-head">
               <h2 class="label" id="network-title" data-t="network">Red</h2>
               <p class="note" id="address"></p>

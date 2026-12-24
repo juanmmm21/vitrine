@@ -1,7 +1,7 @@
 // La máquina corre aquí, lejos de la página: aunque vaya a tope, la página no se congela.
 
 import { TICKS_PER_MILLISECOND, type Command, type Report } from './protocol';
-import type { DiskView, MemoryView, NetworkView, View } from './protocol';
+import type { CodeView, DiskView, MemoryView, NetworkView, View } from './protocol';
 import init, { Computer } from './wasm/vitrine_wasm';
 
 /** Trabajo seguido antes de atender mensajes. */
@@ -95,6 +95,7 @@ function report(machine: Computer, everything: boolean): void {
     isCut,
     output: machine.printed(printed),
     restart,
+    code: machine.code() as CodeView[],
   };
   if (everything || now - lastMemory >= MEMORY_INTERVAL_MS) {
     lastMemory = now;
@@ -206,6 +207,16 @@ function handle(command: Command): void {
     case 'go-to':
       pauseAnd((machine) => {
         machine.goTo(command.step);
+      });
+      break;
+    case 'next-line':
+      pauseAnd((machine) => {
+        machine.nextLine(command.process);
+      });
+      break;
+    case 'previous-line':
+      pauseAnd((machine) => {
+        machine.previousLine(command.process);
       });
       break;
     case 'speed':

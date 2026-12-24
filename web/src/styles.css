@@ -484,7 +484,7 @@ body:not([data-full-screen='true']) #keys {
 
 .processes {
   /* Siempre hay sitio para unos cuantos: que aparezca un programa no mueve lo de abajo. */
-  height: 172px;
+  height: 138px;
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
@@ -779,6 +779,63 @@ i[data-unsaved='true'] {
   color: var(--accent);
 }
 
+/* Código */
+
+.code-panel {
+  flex: 1 0 244px;
+}
+
+.code {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  counter-reset: line;
+  font: 400 0.76rem/1.6 var(--font-mono);
+  color: var(--fg-1);
+}
+
+.code-line {
+  counter-increment: line;
+  /* Tan ancha como la más larga, para que la marca llegue al final. */
+  min-width: max-content;
+  min-height: 1.6em;
+  padding-right: 12px;
+  white-space: pre;
+  box-shadow: inset 2px 0 0 transparent;
+}
+
+.code-line::before {
+  content: counter(line);
+  display: inline-block;
+  width: 2.4em;
+  margin-right: 1.2em;
+  text-align: right;
+  color: var(--fg-3);
+}
+
+.code-line[aria-current] {
+  background: var(--bg-3);
+  color: var(--fg);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.code-line[aria-current]::before {
+  color: var(--accent);
+}
+
+.code-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.chip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* Llamadas */
 
 .calls {
@@ -962,6 +1019,15 @@ i[data-unsaved='true'] {
   .packets {
     flex: none;
     height: 180px;
+  }
+
+  .code-panel {
+    flex: none;
+  }
+
+  .code {
+    flex: none;
+    height: 300px;
   }
 
   .screen {
