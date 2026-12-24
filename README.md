@@ -2,6 +2,8 @@
 
 A computer built from scratch that boots in your browser, and lets you look inside while it runs.
 
+**[Turn it on at mrtz.app/vitrine](https://mrtz.app/vitrine/).**
+
 There is a machine, [rv64-machine](https://github.com/juanmmm21/rv64-machine), an operating system written for it, [rv64-kernel](https://github.com/juanmmm21/rv64-kernel), a [file system](https://github.com/juanmmm21/journaled-filesystem) for its disk, a [TCP/IP stack](https://github.com/juanmmm21/tcpip-stack) for its network card, a [C compiler](https://github.com/juanmmm21/c-subset-compiler) that runs inside it and the [programs](https://github.com/juanmmm21/rv64-userland) that live there: a shell, a text editor, a game of snake, a chat. This repository is the glass case around them: a power button, a terminal and an X-ray of what is going on.
 
 ![A conversation with the computer in another window while a program computes, with the processor, the memory, the disk, the network and the system calls on view](docs/images/vitrine.png)
