@@ -180,3 +180,29 @@ fn a_program_that_waits_for_a_key_does_not_hang_the_search() {
     computer.previous_line(code[0].process);
     assert_ne!(computer.code()[0].line, code[0].line);
 }
+
+#[test]
+fn the_line_of_a_long_wait_is_known_after_going_back() {
+    let commands = ["cc guess.c", "cc life.c", "primes 100000000 &"];
+    let mut computer = after(&commands);
+    let before = computer.view().step;
+    // Lo que se deshace al volver tiene el mismo número de proceso y otras líneas.
+    run(&mut computer, "./life", 800);
+    computer.go_to(before);
+    assert_eq!(computer.view().step, before);
+    run(&mut computer, "./guess", 700);
+    let waiting = computer.code();
+    let [guess] = &waiting[..] else {
+        panic!("{waiting:?}");
+    };
+    let asking = guess
+        .source
+        .lines()
+        .position(|line| line.contains("getchar"));
+    assert_eq!(guess.line, asking.map(|index| index as u32 + 1));
+    // Hace mucho que no corre: en los pasos que se repiten no sale.
+    let now = computer.view().step;
+    computer.advance(100 * MILLISECOND, STEPS);
+    computer.go_to(now);
+    assert_eq!(computer.code(), waiting);
+}
