@@ -37,7 +37,14 @@ if [[ "$(abi_source "${ROOT}/Cargo.lock")" != "$(abi_source "${userland}/Cargo.l
   exit 1
 fi
 
+# Para cargo, dos commits del mismo repositorio son el mismo proyecto en carpetas distintas: con lo
+# compilado de uno da por hecho parte del otro. Con otros commits se empieza de cero.
+sources="${kernel} ${userland}"
+if [[ "$(cat "${OUTPUT}/sources" 2>/dev/null || true)" != "${sources}" ]]; then
+  rm -rf "${OUTPUT}"
+fi
 mkdir -p "${PUBLIC}" "${OUTPUT}"
+echo "${sources}" >"${OUTPUT}/sources"
 
 # Desde su carpeta, para que valga su Cargo.toml. Sin líneas de depuración: los símbolos bastan
 # para encontrar la lista de procesos.
