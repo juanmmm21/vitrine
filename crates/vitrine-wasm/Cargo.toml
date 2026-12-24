@@ -15,6 +15,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 # El núcleo que se enciende sale del mismo commit que este crate: ver scripts/build-system.sh.
 abi = { git = "https://github.com/juanmmm21/rv64-kernel" }
+c-compiler = { git = "https://github.com/juanmmm21/c-subset-compiler" }
 js-sys = "0.3"
 journaled-fs = { git = "https://github.com/juanmmm21/journaled-filesystem", features = ["std"] }
 rv64-core = { git = "https://github.com/juanmmm21/rv64-machine" }

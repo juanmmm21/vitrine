@@ -179,7 +179,7 @@ fn every_frame_has_the_owner_the_kernel_says() {
         let stack = regions.last().unwrap();
         assert_eq!(
             (stack.start, stack.end, stack.usage),
-            (0x7fff_c000, 0x8000_0000, FrameUse::Data)
+            (0x7fff_0000, 0x8000_0000, FrameUse::Data)
         );
         let pages: u64 = regions
             .iter()

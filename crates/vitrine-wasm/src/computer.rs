@@ -1,5 +1,6 @@
 //! La máquina encendida, con su pasado y alguien mirando.
 
+use abi::{ProcessInfo, ProcessState};
 use rv64_core::elf::{ElfError, ElfImage};
 use rv64_core::machine::MachineError;
 use rv64_core::{Disk, Event, Machine, Network, PowerOff, Privilege, Stop, Timeline};
@@ -7,6 +8,7 @@ use serde::Serialize;
 use thiserror::Error;
 
 use crate::calls::Call;
+use crate::code::{Code, CodeView, Place};
 use crate::disk::{self, DiskView};
 use crate::memory::{self, MemoryView};
 use crate::network::{self, NetworkView};
@@ -20,6 +22,8 @@ const WINDOW_TICKS: u64 = 3_000_000;
 const VISIBLE_CALLS: usize = 60;
 /// Tope para buscar la siguiente llamada: un programa puede no hacer ninguna.
 const MAX_SEARCH: u64 = 20_000_000;
+/// Los pasos que se repiten de una vez buscando la línea siguiente.
+const LOOK_AHEAD: u64 = 250_000;
 /// Con esto pregunta un programa dónde está el cursor.
 const CURSOR_QUESTION: &[u8] = b"\x1b[6n";
 
@@ -75,6 +79,7 @@ pub struct View {
 pub struct Computer {
     timeline: Timeline,
     watch: Watch,
+    code: Code,
     kernel_end: u64,
     /// Dirección de `NETWORK` en el núcleo.
     network: u64,
@@ -102,6 +107,7 @@ impl Computer {
         Ok(Computer {
             timeline: Timeline::new(machine),
             watch,
+            code: Code::default(),
             kernel_end,
             network,
             terminal_size: (24, 80),
@@ -174,7 +180,7 @@ impl Computer {
     pub fn step(&mut self) {
         let step = self.machine().steps();
         if step < self.timeline.end() {
-            self.timeline.go_to(step + 1);
+            self.replay_to(step + 1);
             return;
         }
         self.wake_up();
@@ -186,7 +192,8 @@ impl Computer {
         let step = self.machine().steps();
         if step < self.timeline.end() {
             let known = self.watch.call_after(step);
-            self.timeline.go_to(known.unwrap_or(self.timeline.end()));
+            let end = self.timeline.end();
+            self.replay_to(known.unwrap_or(end));
             if known.is_some() {
                 return;
             }
@@ -216,12 +223,113 @@ impl Computer {
             .watch
             .call_before(step)
             .unwrap_or(self.timeline.start());
-        self.timeline.go_to(target);
+        self.replay_to(target);
+    }
+
+    /// Hasta que ese programa llegue a otra línea de su código en C, o acabe.
+    pub fn next_line(&mut self, process: u64) {
+        if self.code.seen(process).is_none() || !self.is_alive(process) {
+            return;
+        }
+        let from = self.machine().steps();
+        let current = self.code.place(process, from).map(|place| place.line);
+        let mut done = from;
+        while done < self.timeline.end() {
+            let mut target = (done + LOOK_AHEAD).min(self.timeline.end());
+            // Se repite desde una foto, y puede haber alguna por medio.
+            loop {
+                let first = self.replay_to(target);
+                if first <= done + 1 || target <= done + 1 {
+                    break;
+                }
+                target = (first - 2).max(done + 1);
+            }
+            // La primera que se ve puede ser la misma de antes.
+            let later = |place: &&Place| place.step > done && Some(place.line) != current;
+            let found = self
+                .code
+                .recent(process)
+                .find(later)
+                .map(|place| place.step);
+            if let Some(step) = found {
+                self.replay_to(step);
+                return;
+            }
+            done = target;
+            if !self.is_alive(process) {
+                return;
+            }
+        }
+        let mut left = MAX_SEARCH;
+        while left > 0 && self.power() == Power::On {
+            let before = (self.machine().steps(), self.machine().hart.privilege);
+            // De uno en uno: hay que parar justo en el paso en el que cambia.
+            let stop = self.run(1);
+            let last = self.code.recent(process).next_back();
+            if last.is_some_and(|place| place.step > before.0 && Some(place.line) != current) {
+                return;
+            }
+            let has_ended = self.machine().hart.privilege != before.1 && !self.is_alive(process);
+            if has_ended || (stop == Stop::Waiting && !self.wake_up()) {
+                return;
+            }
+            left -= self.machine().steps() - before.0;
+        }
+    }
+
+    /// Vuelve a la línea por la que pasó antes ese programa.
+    pub fn previous_line(&mut self, process: u64) {
+        let Some(seen) = self.code.seen(process) else {
+            return;
+        };
+        let from = self.machine().steps();
+        let current = self.code.place(process, from).map(|place| place.line);
+        let mut target = from;
+        loop {
+            let first = self.replay_to(target);
+            let is_other = |place: &&Place| Some(place.line) != current;
+            let found = self.code.recent(process).rfind(is_other);
+            if let Some(step) = found.map(|place| place.step) {
+                self.replay_to(step);
+                return;
+            }
+            if first <= seen.max(self.timeline.start() + 1) {
+                self.replay_to(from);
+                return;
+            }
+            target = first.saturating_sub(2);
+        }
+    }
+
+    fn is_alive(&self, process: u64) -> bool {
+        let processes = self.watch.processes(self.machine());
+        let alive = |info: &ProcessInfo| info.id == process && info.state != ProcessState::Finished;
+        processes.iter().any(alive)
+    }
+
+    /// Va a un paso conocido, mirando lo que se repite para llegar. Devuelve el primer paso que se
+    /// ha visto o, si no ha habido que repetir nada, el siguiente al que se ha ido.
+    fn replay_to(&mut self, step: u64) -> u64 {
+        self.code.restart();
+        let (code, watch) = (&mut self.code, &self.watch);
+        let mut first = None;
+        self.timeline.replay_to(step, |machine, _| {
+            first.get_or_insert(machine.steps());
+            code.observe(machine, watch);
+        });
+        first.unwrap_or(self.machine().steps() + 1)
+    }
+
+    /// Los programas hechos en C que hay en marcha, con su texto y la línea por la que van.
+    pub fn code(&self) -> Vec<CodeView> {
+        let machine = self.machine();
+        self.code
+            .look(&self.watch.processes(machine), machine.steps())
     }
 
     /// Va a cualquier paso conocido, sin olvidar los demás.
     pub fn go_to(&mut self, step: u64) {
-        self.timeline.go_to(step);
+        self.replay_to(step);
     }
 
     pub fn view(&self) -> View {
@@ -286,12 +394,13 @@ impl Computer {
     }
 
     fn run(&mut self, budget: u64) -> Stop {
-        let watch = &mut self.watch;
+        let (watch, code) = (&mut self.watch, &mut self.code);
         let before = self.timeline.printed().len();
         let stop = self
             .timeline
             .run(budget, |machine: &Machine, event: Event| {
-                watch.observe(machine, event)
+                watch.observe(machine, event);
+                code.observe(machine, watch);
             });
         // La pregunta puede haber empezado en la vuelta anterior.
         let start = before.saturating_sub(CURSOR_QUESTION.len() - 1);
@@ -332,6 +441,7 @@ impl Computer {
     fn branch(&mut self) {
         if self.machine().steps() < self.timeline.end() {
             self.watch.forget_after(self.timeline.machine());
+            self.code.forget_after(self.timeline.machine().steps());
             // Entre la pregunta y la respuesta: la que había se olvida con el resto.
             if self.timeline.printed().ends_with(CURSOR_QUESTION) {
                 self.answer_cursor();

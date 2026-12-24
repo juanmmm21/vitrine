@@ -2,6 +2,7 @@
 //! mirarlos. La lógica está en `computer`; aquí solo se traduce a JavaScript.
 
 mod calls;
+mod code;
 mod computer;
 mod disk;
 mod memory;
@@ -13,6 +14,7 @@ use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
 pub use calls::{Call, CallKind};
+pub use code::CodeView;
 pub use computer::{Computer, ComputerError, Pace, Power, View};
 pub use disk::{BlockKind, BlockView, DiskView, FileView, Touch};
 pub use memory::{Frame, FrameUse, MemoryView, Region};
@@ -88,6 +90,16 @@ impl JsComputer {
         self.0.previous_event();
     }
 
+    #[wasm_bindgen(js_name = nextLine)]
+    pub fn next_line(&mut self, process: f64) {
+        self.0.next_line(process as u64);
+    }
+
+    #[wasm_bindgen(js_name = previousLine)]
+    pub fn previous_line(&mut self, process: f64) {
+        self.0.previous_line(process as u64);
+    }
+
     #[wasm_bindgen(js_name = goTo)]
     pub fn go_to(&mut self, step: f64) {
         self.0.go_to(step as u64);
@@ -112,6 +124,10 @@ impl JsComputer {
 
     pub fn network(&self) -> Result<JsValue, JsError> {
         to_js(&self.0.network())
+    }
+
+    pub fn code(&self) -> Result<JsValue, JsError> {
+        to_js(&self.0.code())
     }
 
     /// Lo que queda en el disco si se corta la corriente ahora, para volver a encender con él.

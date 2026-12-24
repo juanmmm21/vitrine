@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "abi"
 version = "0.1.0"
-source = "git+https://github.com/juanmmm21/rv64-kernel#77c5fa7cb05e5982e350b18388948cb3b32269c0"
+source = "git+https://github.com/juanmmm21/rv64-kernel#ff3d52735d702b5a861b2e1ae684ac4cd032676c"
 dependencies = [
  "tcpip",
 ]
@@ -17,6 +17,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
+name = "c-compiler"
+version = "0.1.0"
+source = "git+https://github.com/juanmmm21/c-subset-compiler#221be29bbea19f3b2d172af3cd3255733f22dee5"
+
+[[package]]
 name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -25,7 +30,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 [[package]]
 name = "disk"
 version = "0.1.0"
-source = "git+https://github.com/juanmmm21/rv64-userland#62eed1c4c69762c791d80df8fec348c1d206dac1"
+source = "git+https://github.com/juanmmm21/rv64-userland#55e7095b39f484777554bcbb00dda65948bd73be"
 dependencies = [
  "journaled-fs",
 ]
@@ -103,7 +108,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 [[package]]
 name = "rv64-core"
 version = "0.1.0"
-source = "git+https://github.com/juanmmm21/rv64-machine#4eee6b8177a2efc6d6ef6cdd1a9c0f4e368cfeda"
+source = "git+https://github.com/juanmmm21/rv64-machine#0289948ca2e122d43bd0bdb969cb036e41d69fae"
 dependencies = [
  "thiserror",
 ]
@@ -202,6 +207,7 @@ name = "vitrine-wasm"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "c-compiler",
  "disk",
  "journaled-fs",
  "js-sys",

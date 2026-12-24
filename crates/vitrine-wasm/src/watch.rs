@@ -224,7 +224,7 @@ impl Watch {
 }
 
 /// Hace sitio de golpe, para no mover la lista entera cada vez.
-fn trim<T>(list: &mut Vec<T>, max: usize) {
+pub(crate) fn trim<T>(list: &mut Vec<T>, max: usize) {
     if list.len() >= max {
         list.drain(..max / 4);
     }
